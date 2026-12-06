@@ -249,7 +249,10 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
   const [chargePct, setChargePct] = useState(0);
   const chargingSinceRef = useRef<number | null>(null);
   const endChargeRef = useRef<() => void>(() => undefined);
-  const selectedWeapon = model.weapons.find((weapon) => weapon.selected) ?? model.weapons[0] ?? null;
+  const selectedWeapon = model.weapons.find((weapon) => weapon.selected) ?? null;
+  const canOpenArsenalFromFire =
+    !selectedWeapon && !model.disabled && model.isLocalPlayersTurn && model.weapons.length > 0;
+  const fireButtonDisabled = !canOpenArsenalFromFire && fireDisabled;
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -378,32 +381,72 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
     endCharge();
   }
 
-  const layoutGap = "clamp(10px, 2.8vw, 14px)";
+  const layoutGap = "clamp(8px, 2.2vw, 12px)";
   const chipGap = "clamp(6px, 1.8vw, 8px)";
-  const panelGap = "clamp(10px, 2.8vw, 14px)";
-  const panelPadding = isPortrait ? "clamp(14px, 4vw, 18px)" : "clamp(14px, 2.2vw, 20px)";
-  const panelRadius = "clamp(20px, 5vw, 24px)";
-  const tileRadius = "clamp(18px, 4.5vw, 22px)";
-  const iconSize = isPortrait ? "clamp(60px, 18vw, 76px)" : "clamp(58px, 10vw, 74px)";
-  const stickSize = isPortrait ? "min(30vw, 25vh, 180px)" : "min(30vw, 50vh, 280px)";
-  const fireSize = isPortrait ? "min(23vw, 18vh, 130px)" : "min(19vw, 29vh, 164px)";
-  const jumpSize = isPortrait ? "min(18vw, 12vh, 86px)" : "min(13vw, 20vh, 102px)";
+  const panelGap = "clamp(8px, 2.2vw, 12px)";
+  const panelPadding = isPortrait ? "clamp(10px, 3vw, 14px)" : "clamp(12px, 2vw, 16px)";
+  const panelRadius = "clamp(18px, 4.5vw, 22px)";
+  const tileRadius = "clamp(14px, 3.6vw, 18px)";
+  const iconSize = isPortrait ? "clamp(48px, 14vw, 60px)" : "clamp(48px, 8vw, 60px)";
+  const stickSize = isPortrait ? "min(31vw, 24vh, 168px)" : "min(29vw, 48vh, 250px)";
+  const fireSize = isPortrait ? "min(24vw, 17vh, 118px)" : "min(19vw, 28vh, 148px)";
   const weaponColumns = isPortrait ? "repeat(4, minmax(0, 1fr))" : "repeat(5, minmax(0, 1fr))";
+  const arsenalTabLabel = selectedWeapon ? `${text.arsenal} · ${selectedWeapon.label}` : `${text.arsenal} · ${text.chooseWeapon}`;
 
   return (
     <div style={{ display: "grid", gap: layoutGap, width: "100%" }}>
       {model.ready ? <ReadyPanel ready={model.ready} /> : null}
-      <div role="status" style={weaponInfoStyle}>
-        <strong>{model.subtitle} · {model.turnOwnerLabel}</strong>
-        <span>{model.stats?.map((stat) => `${stat.label}: ${stat.value}`).join(" | ")} | {model.windLabel}</span>
-        <span style={{ color: "var(--text-muted)", fontSize: "0.84rem" }}>{model.helperText}</span>
+      <div
+        role="status"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+          padding: "8px 12px",
+          borderRadius: 16,
+          border: "1px solid color-mix(in srgb, var(--muted) 16%, transparent)",
+          background: "color-mix(in srgb, var(--surface) 64%, transparent)"
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 999,
+              flexShrink: 0,
+              background: model.isLocalPlayersTurn && !model.disabled ? controlColor : "var(--muted)"
+            }}
+          />
+          <strong
+            style={{
+              fontSize: "0.84rem",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis"
+            }}
+          >
+            {model.subtitle} · {model.turnOwnerLabel}
+          </strong>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          {model.stats?.map((stat) => (
+            <span key={stat.label} style={statChipStyle(stat.highlighted ? controlColor : "var(--muted)")}>
+              <strong>{stat.value}</strong> {stat.label}
+            </span>
+          ))}
+          <span style={statChipStyle("var(--muted)")}>{model.windLabel}</span>
+        </div>
       </div>
+
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gridTemplateColumns: "1fr 1.25fr",
           gap: chipGap,
-          padding: "clamp(5px, 1.4vw, 6px)",
+          padding: "4px",
           borderRadius: 999,
           border: "1px solid color-mix(in srgb, var(--muted) 16%, transparent)",
           background: "color-mix(in srgb, var(--surface) 76%, transparent)"
@@ -411,18 +454,26 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
       >
         <button
           type="button"
-          onClick={() => setHudMode("kommando")}
-          style={modeToggleStyle(hudMode === "kommando", model.accentColor)}
+          onClick={() => setHudMode("steuerung")}
+          style={modeToggleStyle(hudMode === "steuerung", controlColor)}
         >
-          {text.arsenal}
+          {text.controls}
         </button>
 
         <button
           type="button"
-          onClick={() => setHudMode("steuerung")}
-          style={modeToggleStyle(hudMode === "steuerung", "var(--danger)")}
+          onClick={() => setHudMode("kommando")}
+          style={{
+            ...modeToggleStyle(
+              hudMode === "kommando",
+              canOpenArsenalFromFire ? "var(--accent)" : selectedWeapon?.accentColor ?? model.accentColor
+            ),
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis"
+          }}
         >
-          {text.controls}
+          {arsenalTabLabel}
         </button>
       </div>
 
@@ -437,17 +488,19 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
             background: "linear-gradient(180deg, color-mix(in srgb, var(--surface) 88%, transparent) 0%, color-mix(in srgb, var(--accent-strong) 98%, transparent) 100%)"
           }}
         >
-          {selectedWeapon ? (
-            <div style={weaponInfoStyle}>
-              <strong style={{ fontSize: "0.98rem" }}>{selectedWeapon.label}</strong>
-              <span style={{ color: "var(--text-muted)", fontSize: "0.84rem" }}>{selectedWeapon.subtitle}</span>
-            </div>
-          ) : null}
+          <div style={weaponInfoStyle}>
+            <strong style={{ fontSize: "0.94rem" }}>
+              {selectedWeapon ? selectedWeapon.label : text.chooseWeapon}
+            </strong>
+            <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+              {selectedWeapon ? selectedWeapon.subtitle : model.fireHint}
+            </span>
+          </div>
 
           <div
             style={{
               display: "grid",
-              gap: panelGap,
+              gap: "clamp(6px, 2vw, 10px)",
               gridTemplateColumns: weaponColumns,
               alignItems: "stretch"
             }}
@@ -462,13 +515,15 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
                 style={{
                   position: "relative",
                   display: "grid",
-                  placeItems: "center",
+                  justifyItems: "center",
+                  alignContent: "space-between",
+                  gap: 4,
                   width: "100%",
-                  aspectRatio: "1 / 1",
-                  padding: "clamp(10px, 3vw, 14px)",
+                  minHeight: "clamp(72px, 19vw, 88px)",
+                  padding: "clamp(16px, 4vw, 18px) 6px 7px",
                   borderRadius: tileRadius,
                   border: weapon.selected
-                    ? `1px solid ${weapon.accentColor ?? "var(--danger)"}`
+                    ? `1.5px solid ${weapon.accentColor ?? "var(--danger)"}`
                     : "1px solid color-mix(in srgb, var(--muted) 16%, transparent)",
                   background: weapon.selected
                     ? "linear-gradient(180deg, color-mix(in srgb, var(--danger) 18%, transparent) 0%, color-mix(in srgb, var(--surface) 72%, transparent) 100%)"
@@ -485,26 +540,42 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
                     src={weapon.iconPath}
                     alt=""
                     style={{
-                      width: "68%",
-                      height: "68%",
+                      width: iconSize,
+                      height: "clamp(30px, 8vw, 38px)",
                       objectFit: "contain",
                       filter: weapon.disabled ? "grayscale(1)" : "none"
                     }}
                   />
                 ) : null}
+                <span
+                  style={{
+                    width: "100%",
+                    fontSize: "0.62rem",
+                    fontWeight: 800,
+                    lineHeight: 1.1,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    textAlign: "center",
+                    opacity: 0.9
+                  }}
+                >
+                  {weapon.label}
+                </span>
               </button>
             ))}
           </div>
         </div>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
-            alignItems: "end",
-            gap: isPortrait ? "clamp(10px, 2.8vw, 14px)" : "clamp(14px, 2vw, 18px)"
-          }}
-        >
+        <div style={{ display: "grid", gap: layoutGap }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
+              alignItems: "center",
+              gap: isPortrait ? "clamp(8px, 2.4vw, 12px)" : "clamp(14px, 2vw, 18px)"
+            }}
+          >
           <div style={{ display: "grid", justifyItems: "center" }}>
             <StickPad
               label={text.move}
@@ -516,16 +587,39 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
             />
           </div>
 
-          <div style={{ display: "grid", justifyItems: "center", gap: "clamp(14px, 3vw, 16px)" }}>
+          <div style={{ display: "grid", justifyItems: "center" }}>
             <button
               type="button"
-              disabled={model.fireDisabled ?? model.disabled}
+              disabled={fireButtonDisabled}
               onLostPointerCapture={handleFirePointerUp}
-              onKeyDown={(event) => { if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); model.fireMode === "charged" ? beginCharge() : model.onFireStart(); } }}
-              onKeyUp={(event) => { if (event.key === " " || event.key === "Enter") endCharge(); }}
-              onPointerDown={handleFirePointerDown}
-              onPointerUp={handleFirePointerUp}
-              onPointerCancel={handleFirePointerUp}
+              onClick={() => {
+                if (canOpenArsenalFromFire) {
+                  setHudMode("kommando");
+                }
+              }}
+              onKeyDown={(event) => {
+                if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+                  event.preventDefault();
+                  if (canOpenArsenalFromFire) {
+                    setHudMode("kommando");
+                  } else {
+                    model.fireMode === "charged" ? beginCharge() : model.onFireStart();
+                  }
+                }
+              }}
+              onKeyUp={(event) => {
+                if ((event.key === " " || event.key === "Enter") && !canOpenArsenalFromFire) endCharge();
+              }}
+              onPointerDown={(event) => {
+                if (canOpenArsenalFromFire) return;
+                handleFirePointerDown(event);
+              }}
+              onPointerUp={() => {
+                if (!canOpenArsenalFromFire) handleFirePointerUp();
+              }}
+              onPointerCancel={() => {
+                if (!canOpenArsenalFromFire) handleFirePointerUp();
+              }}
               onContextMenu={(event) => event.preventDefault()}
               style={{
                 position: "relative",
@@ -533,19 +627,27 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
                 aspectRatio: "1 / 1",
                 borderRadius: "999px",
                 overflow: "hidden",
-                border: "1px solid color-mix(in srgb, var(--danger) 34%, transparent)",
-                background: fireDisabled
+                border: canOpenArsenalFromFire
+                  ? `2px dashed ${controlColor}`
+                  : "1px solid color-mix(in srgb, var(--danger) 34%, transparent)",
+                background: fireButtonDisabled
                   ? "var(--surface-raised)"
-                  : controlColor,
-                color: fireDisabled ? "var(--ink-soft)" : readableControlInk(controlColor),
-                boxShadow: fireDisabled ? "none" : "0 18px 40px color-mix(in srgb, var(--danger) 22%, transparent)",
+                  : canOpenArsenalFromFire
+                    ? `color-mix(in srgb, ${controlColor} 22%, var(--surface))`
+                    : controlColor,
+                color: fireButtonDisabled
+                  ? "var(--ink-soft)"
+                  : canOpenArsenalFromFire
+                    ? "var(--ink)"
+                    : readableControlInk(controlColor),
+                boxShadow: fireButtonDisabled ? "none" : "0 14px 32px color-mix(in srgb, var(--danger) 20%, transparent)",
                 touchAction: "none",
                 userSelect: "none",
                 WebkitUserSelect: "none",
                 WebkitTouchCallout: "none"
               }}
             >
-              {model.fireMode === "charged" ? (
+              {model.fireMode === "charged" && !canOpenArsenalFromFire ? (
                 <div
                   style={{
                     position: "absolute",
@@ -567,38 +669,15 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
                   width: "100%",
                   height: "100%",
                   fontWeight: 900,
-                  fontSize: "clamp(0.76rem, 2.3vw, 0.84rem)",
-                  letterSpacing: "0.08em",
+                  fontSize: "clamp(0.72rem, 2.2vw, 0.82rem)",
+                  letterSpacing: "0.06em",
                   textAlign: "center",
-                  padding: "clamp(8px, 2vw, 10px)"
+                  padding: "clamp(6px, 1.8vw, 10px)"
                 }}
               >
-                {model.fireLabel}
+                {canOpenArsenalFromFire ? text.pickWeapon : model.fireLabel}
               </div>
             </button>
-
-            <button
-              type="button"
-              disabled={model.disabled}
-              onClick={model.onJump}
-              style={{
-                width: jumpSize,
-                aspectRatio: "1 / 1",
-                marginTop: "clamp(8px, 2vw, 10px)",
-                borderRadius: "999px",
-                border: "1px solid color-mix(in srgb, var(--accent) 28%, transparent)",
-                background: model.disabled
-                  ? "linear-gradient(180deg, color-mix(in srgb, var(--line-strong) 86%, transparent) 0%, color-mix(in srgb, var(--surface-raised) 98%, transparent) 100%)"
-                  : controlColor,
-                color: model.disabled ? "var(--ink-soft)" : readableControlInk(controlColor),
-                fontWeight: 800,
-                fontSize: "clamp(0.7rem, 2vw, 0.76rem)",
-                letterSpacing: "0.06em"
-              }}
-            >
-              {text.hop}
-            </button>
-            {model.onBackflip ? <button type="button" disabled={model.disabled} onClick={model.onBackflip} style={toggleStyle(false, model.accentColor)}>{text.backflip}</button> : null}
           </div>
 
           <div style={{ display: "grid", justifyItems: "center" }}>
@@ -612,30 +691,165 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
             />
           </div>
         </div>
+
+      {/* Contextual single-row mobility & rope strip */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: model.ropeAttached
+            ? "repeat(3, minmax(0, 1fr))"
+            : model.onBackflip && model.onRopeToggle
+              ? "repeat(3, minmax(0, 1fr))"
+              : model.onBackflip || model.onRopeToggle
+                ? "repeat(2, minmax(0, 1fr))"
+                : "1fr",
+          gap: 8
+        }}
+      >
+        {model.ropeAttached ? (
+          <>
+            <button
+              type="button"
+              disabled={model.ropeDisabled ?? model.disabled}
+              onClick={() => {
+                model.onRopeToggle?.();
+                setHudMode("steuerung");
+              }}
+              style={toggleStyle(true, model.accentColor)}
+            >
+              {text.release}
+            </button>
+            <button
+              type="button"
+              disabled={model.disabled}
+              aria-pressed={model.ropeReeling}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                try {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                } catch {}
+                model.onReelChange?.(-1);
+              }}
+              onPointerUp={() => model.onReelChange?.(0)}
+              onPointerCancel={() => model.onReelChange?.(0)}
+              onLostPointerCapture={() => model.onReelChange?.(0)}
+              onBlur={() => model.onReelChange?.(0)}
+              onKeyDown={(event) => {
+                if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+                  event.preventDefault();
+                  model.onReelChange?.(-1);
+                }
+              }}
+              onKeyUp={(event) => {
+                if (event.key === " " || event.key === "Enter") model.onReelChange?.(0);
+              }}
+              style={{ ...toggleStyle(Boolean(model.ropeReeling), model.accentColor), touchAction: "none" }}
+            >
+              {text.pull}
+            </button>
+            <button
+              type="button"
+              disabled={model.disabled}
+              onClick={model.onJump}
+              style={toggleStyle(false, model.accentColor)}
+            >
+              {text.launch}
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={model.disabled}
+              onClick={model.onJump}
+              style={toggleStyle(false, model.accentColor)}
+            >
+              {text.hop}
+            </button>
+            {model.onBackflip ? (
+              <button
+                type="button"
+                disabled={model.disabled}
+                onClick={model.onBackflip}
+                style={toggleStyle(false, model.accentColor)}
+              >
+                {text.backflip}
+              </button>
+            ) : null}
+            {model.onRopeToggle ? (
+              <button
+                type="button"
+                disabled={model.ropeDisabled ?? model.disabled}
+                onClick={() => {
+                  model.onRopeToggle?.();
+                  setHudMode("steuerung");
+                }}
+                style={toggleStyle(false, model.accentColor)}
+              >
+                {model.ropeUsesLabel ? `${text.hook} (${model.ropeUsesLabel})` : text.hook}
+              </button>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      {model.fuseSeconds !== undefined && model.onSetFuse ? (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", justifyContent: "center" }}>
+          <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--text-muted)" }}>{text.fuse}</span>
+          {[1, 2, 3, 4, 5].map((seconds) => (
+            <button
+              key={seconds}
+              type="button"
+              disabled={fireDisabled}
+              onClick={() => model.onSetFuse?.(seconds)}
+              style={toggleStyle(seconds === model.fuseSeconds, model.accentColor)}
+            >
+              {seconds}s
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 10,
+          padding: "8px 12px",
+          borderRadius: 14,
+          border: "1px solid color-mix(in srgb, var(--muted) 12%, transparent)",
+          background: "color-mix(in srgb, var(--surface) 48%, transparent)"
+        }}
+      >
+        <div style={{ minWidth: 0, fontSize: "0.78rem", color: "var(--text-muted)", lineHeight: 1.25 }}>
+          {selectedWeapon ? (
+            <>
+              <strong style={{ color: "var(--ink)" }}>{selectedWeapon.label}: </strong>
+              <span>{model.fireHint}</span>
+            </>
+          ) : (
+            <span>{model.fireHint ?? text.chooseWeapon}</span>
+          )}
+        </div>
+        {model.onEndTurn ? (
+          <button
+            type="button"
+            disabled={model.disabled || !model.isLocalPlayersTurn}
+            onClick={model.onEndTurn}
+            style={{
+              ...toggleStyle(false, "var(--muted)"),
+              flexShrink: 0,
+              fontSize: "0.7rem",
+              padding: "7px 11px"
+            }}
+          >
+            {text.endTurn}
+          </button>
+        ) : null}
+      </div>
+        </div>
       )}
-      {hudMode === "steuerung" && selectedWeapon ? <div style={weaponInfoStyle}><strong>{selectedWeapon.label}</strong><span>{model.fireHint}</span></div> : null}
-      {model.onRopeToggle ? <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        <button type="button" disabled={model.ropeDisabled ?? model.disabled}
-          onClick={() => { model.onRopeToggle?.(); setHudMode("steuerung"); }}
-          style={toggleStyle(Boolean(model.ropeAttached), model.accentColor)}>
-          {model.ropeAttached ? text.release : text.hook}
-        </button>
-        <button type="button" disabled={model.disabled || !model.ropeAttached}
-          aria-pressed={model.ropeReeling}
-          onPointerDown={(event) => { event.preventDefault(); try { event.currentTarget.setPointerCapture(event.pointerId); } catch {} model.onReelChange?.(-1); }}
-          onPointerUp={() => model.onReelChange?.(0)} onPointerCancel={() => model.onReelChange?.(0)}
-          onLostPointerCapture={() => model.onReelChange?.(0)} onBlur={() => model.onReelChange?.(0)}
-          onKeyDown={(event) => { if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); model.onReelChange?.(-1); } }}
-          onKeyUp={(event) => { if (event.key === " " || event.key === "Enter") model.onReelChange?.(0); }}
-          style={{ ...toggleStyle(Boolean(model.ropeReeling), model.accentColor), touchAction: "none" }}>
-          {text.pull}
-        </button>
-      </div> : null}
-      {model.fuseSeconds !== undefined && model.onSetFuse ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <span>{text.fuse}</span>
-        {[1, 2, 3, 4, 5].map((seconds) => <button key={seconds} type="button" disabled={model.fireDisabled ?? model.disabled} onClick={() => model.onSetFuse?.(seconds)} style={toggleStyle(seconds === model.fuseSeconds, model.accentColor)}>{seconds}s</button>)}
-      </div> : null}
-      {model.onEndTurn ? <button type="button" disabled={model.disabled || !model.isLocalPlayersTurn} onClick={model.onEndTurn} style={toggleStyle(false, model.accentColor)}>{text.endTurn}</button> : null}
     </div>
   );
 }

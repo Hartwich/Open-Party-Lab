@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type {
   RacingControlKey,
   RacingControlsLayoutModel,
-  RacingControlsState
+  RacingControlsState,
+  RacingTelemetryModel
 } from "./models.js";
 import { getControllerText, type ControllerText } from "../../i18n/controllerText.js";
 
@@ -22,6 +23,7 @@ interface Vector2 {
 }
 
 const deadzone = 0.14;
+const kartSteerDeadzone = 0.08;
 const driveThreshold = 0.28;
 const steeringEpsilon = 0.015;
 
@@ -33,6 +35,10 @@ const idleControls: RacingControlsState = {
   boost: false,
   fire: false
 };
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
 
 function clampMagnitude(x: number, y: number): Vector2 {
   const magnitude = Math.hypot(x, y);
@@ -87,6 +93,17 @@ function resolveDriveControls(x: number, y: number): Pick<RacingControlsState, "
     throttle: shaped.y < -driveThreshold,
     brake: shaped.y > driveThreshold
   };
+}
+
+function shapeKartSteering(rawX: number): number {
+  const clamped = clamp(rawX, -1, 1);
+  if (Math.abs(clamped) <= kartSteerDeadzone) {
+    return 0;
+  }
+  const scaled = (Math.abs(clamped) - kartSteerDeadzone) / (1 - kartSteerDeadzone);
+  // Slight exponential curve gives fine control near center and crisp full-lock at edges.
+  const curved = Math.pow(scaled, 1.15);
+  return Math.sign(clamped) * curved;
 }
 
 interface RacingStickProps {
@@ -448,12 +465,875 @@ function ActionTriangle({ controls, disabled, onButtonChange, text }: ActionTria
   );
 }
 
+// ============================================================================
+// Mario Kart mode layout
+// ============================================================================
+
+const driftTierColors: Record<0 | 1 | 2 | 3, string> = {
+  0: "var(--accent)",
+  1: "#38bdf8",
+  2: "#fb923c",
+  3: "#d946ef"
+};
+
+interface HoldButtonProps {
+  active: boolean;
+  disabled: boolean;
+  onChange: (active: boolean) => void;
+  ariaLabel: string;
+  style: React.CSSProperties;
+  children: React.ReactNode;
+}
+
+function HoldButton({ active, disabled, onChange, ariaLabel, style, children }: HoldButtonProps) {
+  const pointerIdRef = useRef<number | null>(null);
+
+  function press(event: React.PointerEvent<HTMLButtonElement>): void {
+    if (disabled) {
+      return;
+    }
+    event.preventDefault();
+    pointerIdRef.current = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    onChange(true);
+  }
+
+  function release(event: React.PointerEvent<HTMLButtonElement>): void {
+    if (pointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    pointerIdRef.current = null;
+    onChange(false);
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={ariaLabel}
+      aria-pressed={active}
+      onPointerDown={press}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      style={{
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        WebkitTapHighlightColor: "transparent",
+        cursor: disabled ? "default" : "pointer",
+        transform: active && !disabled ? "scale(0.96)" : "scale(1)",
+        transition: "transform 70ms ease-out",
+        ...style
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface KartSteeringPadProps {
+  text: ControllerText["inputs"];
+  disabled: boolean;
+  accentColor: string;
+  steering: number;
+  onSteerChange: (steering: number) => void;
+}
+
+function KartSteeringPad({ text, disabled, accentColor, steering, onSteerChange }: KartSteeringPadProps) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  function updateSteer(clientX: number): void {
+    const pad = padRef.current;
+    if (!pad) {
+      return;
+    }
+    const rect = pad.getBoundingClientRect();
+    const halfWidth = Math.max(1, rect.width * 0.42);
+    const centerX = rect.left + rect.width / 2;
+    const raw = (clientX - centerX) / halfWidth;
+    onSteerChange(shapeKartSteering(raw));
+  }
+
+  function beginPointer(event: React.PointerEvent<HTMLDivElement>): void {
+    if (disabled) {
+      return;
+    }
+    event.preventDefault();
+    pointerIdRef.current = event.pointerId;
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    updateSteer(event.clientX);
+  }
+
+  function movePointer(event: React.PointerEvent<HTMLDivElement>): void {
+    if (disabled || pointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    event.preventDefault();
+    updateSteer(event.clientX);
+  }
+
+  function endPointer(event: React.PointerEvent<HTMLDivElement>): void {
+    if (pointerIdRef.current !== event.pointerId) {
+      return;
+    }
+    pointerIdRef.current = null;
+    setDragging(false);
+    onSteerChange(0);
+  }
+
+  const wheelDeg = Math.round(steering * 58);
+  const leftActive = steering < -0.12;
+  const rightActive = steering > 0.12;
+
+  return (
+    <div
+      ref={padRef}
+      role="application"
+      aria-label={text.steer}
+      onPointerDown={beginPointer}
+      onPointerMove={movePointer}
+      onPointerUp={endPointer}
+      onPointerCancel={endPointer}
+      onLostPointerCapture={endPointer}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        minHeight: 150,
+        borderRadius: 24,
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        WebkitTouchCallout: "none",
+        overflow: "hidden",
+        display: "grid",
+        placeItems: "center",
+        background: disabled
+          ? "color-mix(in srgb, var(--surface-raised) 70%, transparent)"
+          : `radial-gradient(circle at ${50 + steering * 28}% 50%, color-mix(in srgb, ${accentColor} 28%, transparent) 0%, color-mix(in srgb, var(--surface) 92%, transparent) 78%)`,
+        border: `2px solid ${disabled ? "color-mix(in srgb, var(--line) 80%, transparent)" : dragging ? accentColor : `color-mix(in srgb, ${accentColor} 58%, var(--line))`}`,
+        boxShadow: dragging && !disabled ? `inset 0 0 28px color-mix(in srgb, ${accentColor} 22%, transparent)` : "none"
+      }}
+    >
+      {/* Left & Right directional zones */}
+      <div
+        style={{
+          position: "absolute",
+          inset: "0 50% 0 0",
+          background: leftActive
+            ? `linear-gradient(90deg, color-mix(in srgb, ${accentColor} 26%, transparent) 0%, transparent 100%)`
+            : "transparent",
+          pointerEvents: "none"
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: "0 0 0 50%",
+          background: rightActive
+            ? `linear-gradient(270deg, color-mix(in srgb, ${accentColor} 26%, transparent) 0%, transparent 100%)`
+            : "transparent",
+          pointerEvents: "none"
+        }}
+      />
+
+      {/* Horizontal track & center tick */}
+      <div
+        style={{
+          position: "absolute",
+          left: "10%",
+          right: "10%",
+          top: "50%",
+          height: 6,
+          transform: "translateY(-50%)",
+          borderRadius: 999,
+          background: "color-mix(in srgb, var(--ink-soft) 14%, transparent)",
+          pointerEvents: "none"
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: "18%",
+          bottom: "18%",
+          width: 2,
+          transform: "translateX(-50%)",
+          background: "color-mix(in srgb, var(--ink-soft) 14%, transparent)",
+          pointerEvents: "none"
+        }}
+      />
+
+      {/* Left/Right arrows */}
+      <span
+        style={{
+          position: "absolute",
+          left: 16,
+          top: "50%",
+          transform: "translateY(-50%)",
+          fontSize: "clamp(1.2rem, 4vw, 1.8rem)",
+          fontWeight: 900,
+          color: leftActive ? accentColor : "color-mix(in srgb, var(--ink-soft) 38%, transparent)",
+          pointerEvents: "none"
+        }}
+      >
+        ◀
+      </span>
+      <span
+        style={{
+          position: "absolute",
+          right: 16,
+          top: "50%",
+          transform: "translateY(-50%)",
+          fontSize: "clamp(1.2rem, 4vw, 1.8rem)",
+          fontWeight: 900,
+          color: rightActive ? accentColor : "color-mix(in srgb, var(--ink-soft) 38%, transparent)",
+          pointerEvents: "none"
+        }}
+      >
+        ▶
+      </span>
+
+      {/* Rotating Steering Wheel Puck */}
+      <div
+        style={{
+          position: "relative",
+          width: "min(34vw, 42dvh, 132px)",
+          aspectRatio: "1 / 1",
+          transform: `translateX(${steering * 38}%) rotate(${wheelDeg}deg)`,
+          transition: dragging ? "none" : "transform 110ms ease-out",
+          borderRadius: "999px",
+          border: `6px solid ${disabled ? "var(--line-strong)" : accentColor}`,
+          background: "color-mix(in srgb, var(--paper) 90%, transparent)",
+          boxShadow: disabled ? "none" : `0 10px 26px color-mix(in srgb, ${accentColor} 30%, transparent)`,
+          display: "grid",
+          placeItems: "center",
+          pointerEvents: "none"
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            left: 8,
+            right: 8,
+            height: 5,
+            borderRadius: 4,
+            background: disabled ? "var(--line-strong)" : "color-mix(in srgb, var(--ink-soft) 45%, transparent)"
+          }}
+        />
+        <div
+          style={{
+            position: "absolute",
+            top: "50%",
+            bottom: 8,
+            width: 5,
+            borderRadius: 4,
+            background: disabled ? "var(--line-strong)" : "color-mix(in srgb, var(--ink-soft) 45%, transparent)"
+          }}
+        />
+        <div
+          style={{
+            width: "30%",
+            aspectRatio: "1 / 1",
+            borderRadius: "999px",
+            background: disabled ? "var(--surface-raised)" : accentColor,
+            border: "2px solid var(--paper)"
+          }}
+        />
+      </div>
+
+      <div
+        style={{
+          position: "absolute",
+          bottom: 10,
+          left: "50%",
+          transform: "translateX(-50%)",
+          fontSize: "0.72rem",
+          fontWeight: 900,
+          letterSpacing: "0.1em",
+          color: "color-mix(in srgb, var(--ink-soft) 72%, transparent)",
+          pointerEvents: "none",
+          whiteSpace: "nowrap"
+        }}
+      >
+        {leftActive ? text.left : rightActive ? text.right : text.steer}
+      </div>
+    </div>
+  );
+}
+
+interface KartControlsLayoutProps {
+  model: RacingControlsLayoutModel;
+  text: ControllerText["inputs"];
+  accentColor: string;
+}
+
+function KartControlsLayout({ model, text, accentColor }: KartControlsLayoutProps) {
+  const [controls, setControls] = useState<RacingControlsState>(idleControls);
+  const [autoGas, setAutoGas] = useState(true);
+  const [manualGas, setManualGas] = useState(false);
+  const [countdownGas, setCountdownGas] = useState(false);
+  const [brakeHeld, setBrakeHeld] = useState(false);
+  const [steering, setSteering] = useState(0);
+  const [driftHeld, setDriftHeld] = useState(false);
+  const [fireHeld, setFireHeld] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(() =>
+    typeof window !== "undefined" ? window.innerHeight > window.innerWidth * 1.05 : false
+  );
+
+  useEffect(() => {
+    function onResize(): void {
+      setIsPortrait(window.innerHeight > window.innerWidth * 1.05);
+    }
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const controlsRef = useRef(controls);
+  const onControlsChangeRef = useRef(model.onControlsChange);
+  const keyStateRef = useRef({ left: false, right: false, up: false, down: false, drift: false, fire: false });
+
+  useEffect(() => {
+    onControlsChangeRef.current = model.onControlsChange;
+  }, [model.onControlsChange]);
+
+  const countdownMode = Boolean(model.countdownThrottleEnabled);
+  const telemetry: RacingTelemetryModel = model.telemetry ?? {};
+
+  // Reset transient inputs when round/phase changes.
+  useEffect(() => {
+    setManualGas(false);
+    setCountdownGas(false);
+    setBrakeHeld(false);
+    setSteering(0);
+    setDriftHeld(false);
+    setFireHeld(false);
+    keyStateRef.current = { left: false, right: false, up: false, down: false, drift: false, fire: false };
+    controlsRef.current = idleControls;
+    setControls(idleControls);
+    onControlsChangeRef.current(idleControls);
+  }, [model.resetKey]);
+
+  // Recompute unified control snapshot whenever any input state changes.
+  useEffect(() => {
+    const next: RacingControlsState = countdownMode
+      ? {
+          steering: 0,
+          throttle: countdownGas,
+          brake: false,
+          drift: false,
+          boost: false,
+          fire: false
+        }
+      : model.disabled
+        ? idleControls
+        : {
+            steering,
+            throttle: autoGas ? !brakeHeld : manualGas && !brakeHeld,
+            brake: brakeHeld,
+            drift: driftHeld,
+            boost: false,
+            fire: fireHeld
+          };
+
+    if (sameControls(controlsRef.current, next)) {
+      return;
+    }
+    controlsRef.current = next;
+    setControls(next);
+    onControlsChangeRef.current(next);
+  }, [
+    model.disabled,
+    countdownMode,
+    countdownGas,
+    autoGas,
+    manualGas,
+    brakeHeld,
+    steering,
+    driftHeld,
+    fireHeld
+  ]);
+
+  // Desktop keyboard fallback for convenience in browser testing & desktop play.
+  useEffect(() => {
+    function syncKeys(): void {
+      const k = keyStateRef.current;
+      const steer = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      setSteering(steer);
+      setBrakeHeld(k.down);
+      setDriftHeld(k.drift);
+      setFireHeld(k.fire);
+      if (countdownMode) {
+        setCountdownGas(k.up);
+      } else {
+        setManualGas(k.up);
+      }
+    }
+
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const code = e.code;
+      let handled = true;
+      if (code === "ArrowLeft" || code === "KeyA") keyStateRef.current.left = true;
+      else if (code === "ArrowRight" || code === "KeyD") keyStateRef.current.right = true;
+      else if (code === "ArrowUp" || code === "KeyW") keyStateRef.current.up = true;
+      else if (code === "ArrowDown" || code === "KeyS") keyStateRef.current.down = true;
+      else if (code === "Space" || code === "ShiftLeft" || code === "ShiftRight") keyStateRef.current.drift = true;
+      else if (code === "KeyE" || code === "KeyF" || code === "Enter") keyStateRef.current.fire = true;
+      else handled = false;
+      if (handled) syncKeys();
+    }
+
+    function onKeyUp(e: KeyboardEvent): void {
+      const code = e.code;
+      let handled = true;
+      if (code === "ArrowLeft" || code === "KeyA") keyStateRef.current.left = false;
+      else if (code === "ArrowRight" || code === "KeyD") keyStateRef.current.right = false;
+      else if (code === "ArrowUp" || code === "KeyW") keyStateRef.current.up = false;
+      else if (code === "ArrowDown" || code === "KeyS") keyStateRef.current.down = false;
+      else if (code === "Space" || code === "ShiftLeft" || code === "ShiftRight") keyStateRef.current.drift = false;
+      else if (code === "KeyE" || code === "KeyF" || code === "Enter") keyStateRef.current.fire = false;
+      else handled = false;
+      if (handled) syncKeys();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [countdownMode]);
+
+  useEffect(() => {
+    return () => {
+      onControlsChangeRef.current(idleControls);
+    };
+  }, []);
+
+  const driftTier = telemetry.driftTier ?? 0;
+  const driftColor = driftTierColors[driftTier];
+  const driftCharge = clamp(telemetry.driftCharge ?? 0, 0, 1);
+  const item = telemetry.item ?? null;
+
+  const rankBadge = telemetry.rank
+    ? `${telemetry.rank}/${telemetry.totalRacers ?? telemetry.rank}`
+    : "—";
+  const lapBadge = telemetry.lap
+    ? `${text.lap} ${telemetry.lap}/${telemetry.totalLaps ?? 3}`
+    : `${text.lap} —`;
+  const coinBadge = `${telemetry.coins ?? 0}`;
+
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateRows: "auto 1fr",
+        gap: 10,
+        width: "100%",
+        height: isPortrait ? "min(86dvh, 700px)" : "min(86dvh, 460px)",
+        minHeight: isPortrait ? 420 : 260,
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none"
+      }}
+    >
+      {/* Top Telemetry & Auto-Gas Bar (right padding clears floating fullscreen icon) */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 8,
+          padding: "6px 64px 6px 10px",
+          borderRadius: 14,
+          background: "color-mix(in srgb, var(--surface) 88%, transparent)",
+          border: "1px solid var(--line)"
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span
+            style={{
+              padding: "4px 10px",
+              borderRadius: 999,
+              background: accentColor,
+              color: "#ffffff",
+              fontWeight: 950,
+              fontSize: "0.88rem",
+              letterSpacing: "0.04em",
+              textShadow: "0 1px 2px rgba(0,0,0,0.35)"
+            }}
+          >
+            #{rankBadge}
+          </span>
+          <span
+            style={{
+              padding: "4px 10px",
+              borderRadius: 999,
+              background: "var(--surface-raised)",
+              border: "1px solid var(--line)",
+              color: "var(--ink)",
+              fontWeight: 800,
+              fontSize: "0.8rem"
+            }}
+          >
+            {lapBadge}
+          </span>
+          <span
+            style={{
+              padding: "4px 10px",
+              borderRadius: 999,
+              background: "var(--surface-raised)",
+              border: "1px solid var(--line)",
+              color: "#f59e0b",
+              fontWeight: 900,
+              fontSize: "0.82rem"
+            }}
+          >
+            🪙 {coinBadge}
+          </span>
+          {telemetry.wrongWay ? (
+            <span
+              style={{
+                padding: "4px 10px",
+                borderRadius: 999,
+                background: "var(--danger)",
+                color: "#ffffff",
+                fontWeight: 950,
+                fontSize: "0.78rem",
+                letterSpacing: "0.05em"
+              }}
+            >
+              ⚠ {text.wrongWay}
+            </span>
+          ) : null}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setAutoGas((prev) => !prev)}
+          aria-pressed={autoGas}
+          style={{
+            padding: "5px 11px",
+            borderRadius: 999,
+            border: `1px solid ${autoGas ? "var(--sage)" : "var(--line-strong)"}`,
+            background: autoGas
+              ? "color-mix(in srgb, var(--sage) 22%, var(--surface))"
+              : "var(--surface-raised)",
+            color: "var(--ink)",
+            fontWeight: 850,
+            fontSize: "0.74rem",
+            letterSpacing: "0.05em",
+            cursor: "pointer"
+          }}
+        >
+          {text.autoGas}: {autoGas ? "ON" : "OFF"}
+        </button>
+      </div>
+
+      {/* Main Split Controls */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: isPortrait ? "1fr" : "minmax(145px, 1.05fr) minmax(165px, 1fr)",
+          gridTemplateRows: isPortrait ? "minmax(180px, 1fr) auto" : "1fr",
+          gap: 12,
+          minHeight: 0,
+          alignItems: "stretch"
+        }}
+      >
+        {/* Left / Top: Steering Pad */}
+        <KartSteeringPad
+          text={text}
+          disabled={model.disabled || countdownMode}
+          accentColor={accentColor}
+          steering={controls.steering}
+          onSteerChange={setSteering}
+        />
+
+        {/* Right / Bottom: Item + Drift + Gas/Brake */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateRows: isPortrait ? "minmax(112px, 130px) auto" : "1fr auto",
+            gap: 10,
+            minHeight: 0
+          }}
+        >
+          {/* Top Action Row: Item + Drift */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 10,
+              minHeight: 0
+            }}
+          >
+            {/* ITEM button */}
+            <HoldButton
+              active={controls.fire}
+              disabled={model.disabled}
+              onChange={setFireHeld}
+              ariaLabel={text.item}
+              style={{
+                position: "relative",
+                borderRadius: 20,
+                border: `2px solid ${
+                  model.disabled
+                    ? "var(--line)"
+                    : item
+                      ? item.color
+                      : "var(--line-strong)"
+                }`,
+                background: model.disabled
+                  ? "var(--surface-raised)"
+                  : item
+                    ? `linear-gradient(180deg, color-mix(in srgb, ${item.color} 28%, var(--surface)) 0%, var(--surface) 100%)`
+                    : "var(--surface)",
+                boxShadow: item && !model.disabled
+                  ? controls.fire
+                    ? `0 0 24px ${item.color}`
+                    : `0 8px 20px color-mix(in srgb, ${item.color} 24%, transparent)`
+                  : "none",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                padding: 8,
+                color: "var(--ink)"
+              }}
+            >
+              <span style={{ fontSize: "clamp(1.6rem, 5vw, 2.5rem)", lineHeight: 1 }}>
+                {item ? item.icon : "🎁"}
+              </span>
+              <span
+                style={{
+                  fontWeight: 900,
+                  fontSize: "clamp(0.68rem, 2.2vw, 0.86rem)",
+                  letterSpacing: "0.05em",
+                  textAlign: "center",
+                  lineHeight: 1.1
+                }}
+              >
+                {item ? item.label : text.item}
+              </span>
+              {item && typeof item.charges === "number" && item.charges > 1 ? (
+                <span
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    right: 8,
+                    padding: "2px 7px",
+                    borderRadius: 999,
+                    background: item.color,
+                    color: "#ffffff",
+                    fontWeight: 950,
+                    fontSize: "0.75rem"
+                  }}
+                >
+                  ×{item.charges}
+                </span>
+              ) : null}
+              {item?.roulette ? (
+                <span
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    left: 8,
+                    width: 9,
+                    height: 9,
+                    borderRadius: "999px",
+                    background: "#fde047",
+                    boxShadow: "0 0 10px #fde047"
+                  }}
+                />
+              ) : null}
+            </HoldButton>
+
+            {/* DRIFT / HOP button */}
+            <HoldButton
+              active={controls.drift}
+              disabled={model.disabled}
+              onChange={setDriftHeld}
+              ariaLabel={text.hopDrift}
+              style={{
+                position: "relative",
+                overflow: "hidden",
+                borderRadius: 20,
+                border: `2px solid ${
+                  model.disabled
+                    ? "var(--line)"
+                    : controls.drift
+                      ? driftColor
+                      : "color-mix(in srgb, var(--accent) 60%, var(--line))"
+                }`,
+                background: model.disabled
+                  ? "var(--surface-raised)"
+                  : controls.drift
+                    ? `linear-gradient(180deg, color-mix(in srgb, ${driftColor} 36%, var(--surface)) 0%, var(--surface) 100%)`
+                    : "color-mix(in srgb, var(--accent) 12%, var(--surface))",
+                boxShadow: controls.drift && !model.disabled ? `0 0 26px ${driftColor}` : "none",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                padding: 8,
+                color: "var(--ink)"
+              }}
+            >
+              {/* Drift charge fill at bottom */}
+              <div
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: `${Math.round(driftCharge * 100)}%`,
+                  background: `color-mix(in srgb, ${driftColor} 28%, transparent)`,
+                  pointerEvents: "none"
+                }}
+              />
+              <span style={{ position: "relative", fontSize: "clamp(1.4rem, 4.4vw, 2.1rem)", lineHeight: 1 }}>
+                {driftTier >= 3 ? "🟣" : driftTier === 2 ? "🟠" : driftTier === 1 ? "🔵" : "⚡"}
+              </span>
+              <span
+                style={{
+                  position: "relative",
+                  fontWeight: 950,
+                  fontSize: "clamp(0.7rem, 2.3vw, 0.9rem)",
+                  letterSpacing: "0.05em",
+                  textAlign: "center"
+                }}
+              >
+                {text.hopDrift}
+              </span>
+            </HoldButton>
+          </div>
+
+          {/* Bottom Pedal Bar */}
+          {countdownMode ? (
+            <HoldButton
+              active={countdownGas}
+              disabled={false}
+              onChange={setCountdownGas}
+              ariaLabel={text.startBoost}
+              style={{
+                height: 54,
+                borderRadius: 16,
+                border: `2px solid ${countdownGas ? "#22c55e" : "#f59e0b"}`,
+                background: countdownGas
+                  ? "linear-gradient(180deg, #22c55e 0%, #16a34a 100%)"
+                  : "linear-gradient(180deg, color-mix(in srgb, #f59e0b 28%, var(--surface)) 0%, var(--surface) 100%)",
+                color: countdownGas ? "#ffffff" : "var(--ink)",
+                fontWeight: 950,
+                fontSize: "0.95rem",
+                letterSpacing: "0.07em",
+                boxShadow: countdownGas ? "0 0 22px rgba(34,197,94,0.6)" : "none"
+              }}
+            >
+              🚀 {text.startBoost}
+            </HoldButton>
+          ) : autoGas ? (
+            <HoldButton
+              active={controls.brake}
+              disabled={model.disabled}
+              onChange={setBrakeHeld}
+              ariaLabel={text.brake}
+              style={{
+                height: 52,
+                borderRadius: 16,
+                border: `2px solid ${controls.brake ? "var(--danger)" : "var(--line-strong)"}`,
+                background: controls.brake
+                  ? "color-mix(in srgb, var(--danger) 35%, var(--surface))"
+                  : "var(--surface-raised)",
+                color: "var(--ink)",
+                fontWeight: 900,
+                fontSize: "0.9rem",
+                letterSpacing: "0.07em"
+              }}
+            >
+              🛑 {text.brake}
+            </HoldButton>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.3fr", gap: 10 }}>
+              <HoldButton
+                active={controls.brake}
+                disabled={model.disabled}
+                onChange={setBrakeHeld}
+                ariaLabel={text.brake}
+                style={{
+                  height: 52,
+                  borderRadius: 16,
+                  border: `2px solid ${controls.brake ? "var(--danger)" : "var(--line-strong)"}`,
+                  background: controls.brake
+                    ? "color-mix(in srgb, var(--danger) 35%, var(--surface))"
+                    : "var(--surface-raised)",
+                  color: "var(--ink)",
+                  fontWeight: 900,
+                  fontSize: "0.85rem",
+                  letterSpacing: "0.06em"
+                }}
+              >
+                {text.brake}
+              </HoldButton>
+              <HoldButton
+                active={controls.throttle}
+                disabled={model.disabled}
+                onChange={setManualGas}
+                ariaLabel={text.gas}
+                style={{
+                  height: 52,
+                  borderRadius: 16,
+                  border: `2px solid ${controls.throttle ? "var(--sage)" : "var(--line-strong)"}`,
+                  background: controls.throttle
+                    ? "color-mix(in srgb, var(--sage) 36%, var(--surface))"
+                    : "var(--surface-raised)",
+                  color: "var(--ink)",
+                  fontWeight: 950,
+                  fontSize: "0.92rem",
+                  letterSpacing: "0.08em"
+                }}
+              >
+                {text.gas}
+              </HoldButton>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function RacingControlsLayout({ model }: RacingControlsLayoutProps) {
   const text = getControllerText(model.language).inputs;
+  const accentColor = model.accentColor ?? "var(--accent)";
+
+  if (model.mode === "kart") {
+    return <KartControlsLayout model={model} text={text} accentColor={accentColor} />;
+  }
+
+  return <ClassicRacingControlsLayout model={model} text={text} accentColor={accentColor} />;
+}
+
+function ClassicRacingControlsLayout({
+  model,
+  text,
+  accentColor
+}: {
+  model: RacingControlsLayoutModel;
+  text: ControllerText["inputs"];
+  accentColor: string;
+}) {
   const [controls, setControls] = useState<RacingControlsState>(idleControls);
   const controlsRef = useRef(controls);
   const onControlsChangeRef = useRef(model.onControlsChange);
-  const accentColor = model.accentColor ?? "var(--accent)";
 
   useEffect(() => {
     onControlsChangeRef.current = model.onControlsChange;

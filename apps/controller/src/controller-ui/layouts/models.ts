@@ -229,12 +229,40 @@ export interface RacingControlsState {
   fire: boolean;
 }
 
+export interface RacingItemBadgeModel {
+  id: string;
+  icon: string;
+  label: string;
+  color: string;
+  charges?: number;
+  roulette?: boolean;
+}
+
+export interface RacingTelemetryModel {
+  rank?: number;
+  totalRacers?: number;
+  lap?: number;
+  totalLaps?: number;
+  coins?: number;
+  speedKmh?: number;
+  driftTier?: 0 | 1 | 2 | 3;
+  driftCharge?: number;
+  boostActive?: boolean;
+  starActive?: boolean;
+  wrongWay?: boolean;
+  countdownStep?: number | null;
+  item?: RacingItemBadgeModel | null;
+}
+
 export interface RacingControlsLayoutModel {
   kind: "racing_controls";
   language?: import("@open-party-lab/protocol").SupportedLanguage;
   disabled: boolean;
   accentColor?: string;
   resetKey: string;
+  mode?: "classic" | "kart";
+  countdownThrottleEnabled?: boolean;
+  telemetry?: RacingTelemetryModel;
   onControlsChange: (controls: RacingControlsState) => void;
 }
 
@@ -289,6 +317,7 @@ export interface ChaosKommandoLayoutModel {
   ropeAttached?: boolean;
   ropeReeling?: boolean;
   ropeDisabled?: boolean;
+  ropeUsesLabel?: string;
   onBackflip?: () => void;
   onEndTurn?: () => void;
   fuseSeconds?: number;

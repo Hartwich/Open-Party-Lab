@@ -49,6 +49,15 @@ export interface ControllerText {
     boost: string;
     fire: string;
     drift: string;
+    autoGas: string;
+    gas: string;
+    brake: string;
+    item: string;
+    steer: string;
+    lap: string;
+    wrongWay: string;
+    startBoost: string;
+    hopDrift: string;
   };
   hostControlTitle: string;
   hostControlTake: string;
@@ -156,7 +165,10 @@ const controllerText = {
       statusReport: "Lagebericht", cardBack: "Kartenrücken",
       driveStick: "Fahrsteuerung", raceActions: "Fahraktionen",
       left: "LINKS", right: "RECHTS", forward: "VORWÄRTS", reverse: "RÜCKWÄRTS",
-      ready: "BEREIT", boost: "TURBO", fire: "FEUERN", drift: "DRIFT"
+      ready: "BEREIT", boost: "TURBO", fire: "FEUERN", drift: "DRIFT",
+      autoGas: "AUTO-GAS", gas: "GAS", brake: "BREMSE", item: "ITEM",
+      steer: "LENKEN", lap: "RUNDE", wrongWay: "FALSCHE RICHTUNG",
+      startBoost: "START-BOOST", hopDrift: "HOP / DRIFT"
     },
     hostControlTitle: "Host-Steuerung",
     hostControlTake: "Steuerung uebernehmen",
@@ -286,7 +298,10 @@ const controllerText = {
       statusReport: "Status report", cardBack: "Card back",
       driveStick: "Drive stick", raceActions: "Race actions",
       left: "LEFT", right: "RIGHT", forward: "FORWARD", reverse: "REVERSE",
-      ready: "READY", boost: "BOOST", fire: "FIRE", drift: "DRIFT"
+      ready: "READY", boost: "BOOST", fire: "FIRE", drift: "DRIFT",
+      autoGas: "AUTO-GAS", gas: "GAS", brake: "BRAKE", item: "ITEM",
+      steer: "STEER", lap: "LAP", wrongWay: "WRONG WAY",
+      startBoost: "START BOOST", hopDrift: "HOP / DRIFT"
     },
     hostControlTitle: "Host controls",
     hostControlTake: "Take host control",

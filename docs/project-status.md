@@ -1,6 +1,150 @@
 # Project Status
 
-Snapshot date: 2026-11-17
+Snapshot date: 2026-12-06
+
+Drift Racer 3D Track Geometry & Kart Grounding Fix (2026-12-06): resolved
+track-boundary folding, lateral ramp triggers, misaligned start/boost ribbons,
+and kart surface floating across `local-games/drift-racer`.
+- Track geometry (`driftRacerTrack.ts`, `protocol.ts`): tightened track
+  cross-section (`trackWidth: 300`, `shoulderWidth: 85`, `wallHeight: 44`),
+  smoothed splines so all 4 tracks strictly satisfy curvature radius `>= 270`
+  and non-adjacent separation `>= 580`, added shared `evaluateTrackSurfaceZ`
+  for exact banked height parity across road, pickups, coins, shells, and karts,
+  and added lateral bounds (`lateralOffset`, `width`) to `DriftRacerRampState`.
+- Physics (`driftRacerPhysics.ts`, `server/index.ts`): enforced lateral ramp
+  bounds and side-wall push-out in `sampleRampHeight` / `resolveTrackInteractions`
+  so karts beside a ramp stay grounded, added smooth gravity fall when driving
+  off a ramp side, and exported `surfacePitch` and `surfaceRoll` per racer.
+- 3D Renderer (`TrackMeshBuilder.ts`, `KartBuilder.ts`, `DriftRacerRenderer.ts`):
+  built separate left/right shoulder ribbons and solid 3D extruded barrier
+  walls with top rail caps, replaced flat start-line/boost-pad planes with
+  terrain-hugging 3D ribbons pointing forward along driving direction, fixed
+  start gantry and Starway arch yaw (`Math.atan2(-nz, nx)`), added solid ramp
+  side skirts/back walls and prop track-clearance checks, snapped kart height
+  tracking (`HEIGHT_LERP_RATE = 38`), tilted `bodyPivot` by `surfacePitch`/
+  `surfaceRoll` with `trickPivot` separation, and fixed front-wheel steer sign.
+Verification: `npm --prefix local-games/drift-racer run build`, 12/12
+simulation/geometry tests (`node --test local-games/drift-racer/tests/simulation.test.mjs`),
+`npm run games:sync-local`, 13/13 `state-delivery.test.mjs` tests, workspace
+typechecks (`utils`, `ui-kit`, `game-core`, `protocol`, `server`, `host`,
+`controller`), and production builds (`server`, `host`, `controller`) passed.
+
+Chaos-Kommando full engine replacement (2026-12-06): the new Soft-Body
+Marshmallow artillery game implementation has completely replaced the legacy
+codebase in-place inside `local-games/chaos-kommando`
+(`@open-party-lab/game-chaos-kommando`, `id: "chaos-kommando"`). The temporary
+`crater-brigade` entry and folder were removed so the platform continues using
+the existing `chaos-kommando` repository (`https://github.com/Hartwich/chaos-kommando.git`),
+package entrypoints, asset paths (`/chaos-kommando/...`), and
+`chaos_kommando_controls` layout contract.
+Verification: `npm run games:sync-local` (22 local games built & linked),
+`npm run games:list` (`chaos-kommando: linked`),
+`npm run check:game-boundaries`, standalone `local-games/chaos-kommando` checks
+(`typecheck`, 10/10 `tests/simulation.test.mjs`, `pack:dry-run`),
+13/13 `state-delivery.test.mjs` (including `chaos-kommando` `onPause`),
+6/6 `game-catalog.test.mjs`, strict 5-locale localization test
+(`OPEN_PARTY_LAB_REQUIRE_ALL_LOCALES=1` for `chaos-kommando`), workspace
+typechecks (`server`, `host`, `controller`), production builds (`server`, `host`,
+release-build `controller`), and `GameRegistry.listAvailableGames()` check
+(`count=22`, `chaos-kommando` present, `crater-brigade` absent) all passed
+cleanly.
+
+Drift Racer Mario-Kart Overhaul (2026-12-05): complete redesign and rebuild of
+`local-games/drift-racer` into a Mario Kart-style 3D party arcade racer, paired
+with a backward-compatible `"kart"` mode on the shared `RacingControlsLayout`
+phone controller (`apps/controller`).
+- Server-authoritative simulation (`driftRacerTrack.ts`, `driftRacerPhysics.ts`,
+  `server/index.ts`): 4 elevated 3D tracks (`sunny-circuit`, `lava-foundry`,
+  `frostbite-summit`, `neon-starway`) with C² continuous elevation, corner
+  banking, off-road shoulders, ice/sand zones, boost pads, jump/glider ramps,
+  coin arcs, and item-box rows; 4 optional kart classes (`blitz`, `turbo`,
+  `titan`, `hover`); 3 speed classes (`100cc`, `150cc`, `200cc`); item modes
+  (`normal`, `frantic`, `off`); up to 7 tactical AI bots; 3-2-1-GO Rocket Start;
+  Hop + Drift + 3-tier Mini-Turbo (`mini`/`super`/`ultra`); ramp air tricks;
+  9 items with animated roulette (`mushroom`, `triple_mushroom`, `green_shell`,
+  `red_shell`, `banana`, `blue_shell`, `star`, `lightning`, `shield`);
+  checkpoint-protected lap counting, wrong-way detection, Grand Prix scoring,
+  and per-player controller serialization (`toControllerStateForPlayer`).
+- Host 3D splitscreen surface (`mountDom` via `HostView.ts` + Three.js
+  `DriftRacerRenderer.ts`, `KartBuilder.ts`, `TrackMeshBuilder.ts`,
+  `AudioEngine.ts`, `ResultOverlay.ts`): 1P fullscreen, 2P vertical split,
+  3P 2×2 with live minimap/standings quadrant, 4P 2×2 grid, `C` key TV-camera
+  toggle, procedural kart/driver/spark/glider/shield/star visuals, start-gantry
+  traffic lights, Web Audio SFX, `audio.trackByStage` final-lap speedup, and
+  theme-aware Grand Prix podium overlay across all 5 languages (`de`, `en`,
+  `es`, `fr`, `pt-BR`).
+- Shared phone controller (`RacingControlsLayout.tsx` `"kart"` mode +
+  `drift-racer/src/controller/index.ts`): horizontal tactile steering wheel
+  pad, Auto-Gas toggle, countdown Start-Boost pedal, Item roulette/charges
+  button, 3-tier glowing Hop/Drift button, Brake pedal, responsive portrait &
+  landscape layouts, and desktop keyboard fallback.
+Verification: `npm --prefix local-games/drift-racer run build` and all 9/9
+simulation tests (`node --test local-games/drift-racer/tests/simulation.test.mjs`)
+passed; `npm run games:sync-local` built/linked all 23 local games;
+`OPEN_PARTY_LAB_REQUIRE_ALL_LOCALES=1 npm run test:game-catalog` passed for
+`drift-racer` (28/29 catalog tests passed; only unrelated `buzzwort` failed on
+`en: duration.45000.label`); `npm run test:connections` passed session recovery
+and all 21/21 room connection & state-delivery tests (including `drift-racer`
+`onPause`); workspace typechecks (`utils`, `ui-kit`, `game-core`, `protocol`,
+`server`, `host`, `controller`) and production builds passed (including
+re-running `@open-party-lab/controller` typecheck & build after the final
+controller layout adjustment). Live browser QA verified `1280×720` host
+2-player splitscreen + `C` TV-camera toggle and `844×390` landscape +
+`390×844` portrait phone controllers with zero console or page errors.
+Physical-device QA remains open.
+
+Krater-Brigade / Crater Brigade (2026-12-05): new optional local-only 2D
+Worms-style artillery game in `local-games/crater-brigade`, registered in
+`config/known-games.json` without a remote `repo` URL (so hosted builds skip it
+cleanly). Defaults to completely reimagined volumetric Soft-Body Marshmallows
+(`characterStyle: "marshmallows"` with `"critters"` still selectable in lobby
+setup) driven by 2-DOF jelly spring-damper physics, dynamic HP campfire
+toasting (golden caramel blush, charred edges, band-aid and rising steam wisps
+when low HP), 2.5D curved-cylinder facial expressions, opponent-fallen cheer
+hops, and six distinct flavors (Vanilla Commando, S'more Gunner, Berry Hopper,
+Caramel Sapper, Mint Marksman, Blueberry Blaster) with `portraitPathBySetting`
+SVG portraits. Includes three deterministic pixel-destructible parallax island
+biomes (Emerald Isles, Amber Canyon, Frost Fjord with Aurora Borealis) with
+destructible wind-swaying surface props (trees, cacti, snow pines), sixteen
+distinct weapons (Brass Bazooka, Glide Rocket, Tunnel-Boring Drill Rocket, Frag
+Grenade with 1–5s fuse, Cluster Bomb, super-bouncy Banana Bomb, Hallelujah Holy
+Grenade, wind-drifting Bubble Bomb, 2-shot Double Shotgun, 6-round burst Brass
+Minigun, Seeker Drone, Dynamite Bundle, Biplane Carpet Strike, Bunker-Buster
+Dive Bomb, Steam Bat, Ember Bottle) plus a pendulum grappling hook (vertical
+stick reel + automatic anchor snap on terrain destruction), sequential farewell
+death explosions with physical gravestones, scripted CameraDirector
+(overview/casualty/crate/turn framing), proximity mines, chain-reacting fuel
+barrels, knockback-enabled parachute supply crates, live wind, optional Rising
+Tide sudden death, and complete five-language localization (`de`, `en`, `es`,
+`fr`, `pt-BR`). Reuses the platform's existing `chaos_kommando_controls` phone
+layout and mounts a high-DPI HTML5 Canvas + theme-aware DOM intro/result
+surface via `mountDom`, with Web Audio procedural SFX (including continuous
+charge-pitch synth loop and Holy Grenade choral chord). The Weg-A
+high-craft procedural visual detail pass (`WeaponRenderer.ts`, upgraded
+`MarshmallowRenderer.ts` and `VfxRenderer.ts`) adds 2-handed articulated
+miniature steampunk/comic weapons with throwing/swing animations, cached 32x32
+powdered-sugar grain textures, subsurface rim lighting, 4-segment wind/velocity
+headband ribbon physics, spectator eye tracking, proximity danger-panic faces
+with sweat drops, 3-frame impact hitstop, 5-phase comic explosions, glowing
+light flashes, and smoke/backblast plumes. A follow-up polish pass added
+unarmed turn starts & resting/waiting mitten poses (no weapon rendered until
+armed), a dramatic swelling marshmallow death sequence (surrender flag, blinking
+detonator, molten glow, angel halo, ascending angel spirit, beveled R.I.P.
+gravestones with toasted-marshmallow tribute), a tapered 12-segment comic
+energy charge beam with % readout, upgraded geological terrain strata, hanging
+vines/icicles, parallax silhouettes, volumetric clouds, horned naval mines, 3D
+fuel drums, spotlight-assisted parachute crate drops with touchdown
+bounce/chute release, extended 620px grappling hook with retreat detach, and a
+cleaned-up single-header `ChaosKommandoLayout` controller.
+Verification: all 10 game simulation tests (`node --test local-games/crater-brigade/tests/simulation.test.mjs`),
+`crater-brigade` TypeScript compile (`npx tsc -p local-games/crater-brigade/tsconfig.json`),
+`check:game-boundaries`, workspace typechecks (`server`, `host`, `controller`),
+and production builds (`server`, `host`, release-build `controller`) passed
+(existing Vite chunk-size warnings remain). Live single-origin browser QA
+verified the `1280x720` host and dual `390x844` phone controllers (room
+`ZTPK`, unarmed turn starts with clean marshmallow mitten poses, `WAFFE` grid
+with labels, tapered segmented charge beam, Bazooka cratering, supply crate
+drops, and zero console/page errors). Physical-device QA remains open.
 
 Pause/input and state-delivery follow-up (2026-11-17): a generic optional
 `ServerGame.onPause` hook clears held controls without simulation or scoring.

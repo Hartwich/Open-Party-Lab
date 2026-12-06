@@ -177,7 +177,8 @@ for (const gameId of ["arena-survivor", "air-hockey", "light-trails", "drift-rac
     if (gameId === "light-trails") Object.values(state.players)[0].leftPressed = true;
     if (gameId === "drift-racer") state.racers[0].controls = { ...state.racers[0].controls, throttle: true, fire: true };
     if (gameId === "chaos-kommando") {
-      state.players[0].mercenaries[0].moveInputX = 1; state.turn.chargeStartedAt = context.now;
+      state.heldControls[state.players[0].playerId] = { moveX: 1, moveY: 0, aimX: 0, aimY: 0 };
+      state.turn.chargeStartedAt = context.now;
     }
     const before = structuredClone(state);
     const reset = game.serverGame.onPause(state, context);
@@ -197,7 +198,8 @@ for (const gameId of ["arena-survivor", "air-hockey", "light-trails", "drift-rac
       assert.equal(reset.racers[0].x, before.racers[0].x);
     }
     if (gameId === "chaos-kommando") {
-      assert.equal(reset.players[0].mercenaries[0].moveInputX, 0); assert.equal(reset.turn.chargeStartedAt, null);
+      assert.deepEqual(reset.heldControls, {});
+      assert.equal(reset.turn.chargeStartedAt, null);
       assert.deepEqual(reset.projectiles, before.projectiles);
     }
     assert.deepEqual(state, before, "pause hook does not mutate the previous snapshot");
