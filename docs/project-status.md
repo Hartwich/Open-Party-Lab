@@ -251,6 +251,9 @@ Shared-contract releases must publish the compatible platform interface before
 dependent games, then remove legacy platform content
 after the games are available; the release guidance below has been corrected.
 
+The hosted start page forwards valid invitation links using the root `#join`
+fragment to the phone controller, carrying the room code and language.
+
 Five-language localization pass (2026-11-21): the platform adds Spanish,
 French and Brazilian Portuguese to German and English. The host sets the room
 language. The invitation link and QR code carry it so the phone can render the

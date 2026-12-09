@@ -132,8 +132,23 @@ function normalizeRoomCode(value: string): string {
   return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
 }
 
+function controllerJoinUrl(roomCode: string, language: SupportedLanguage): string {
+  const params = new URLSearchParams({ room: roomCode, lang: language });
+  return `/controller/#join?${params}`;
+}
+
 export function mountHostedLanding(): void {
   let language: SupportedLanguage = readStoredHostLanguage();
+  const joinPrefix = "#join?";
+  if (window.location.hash.startsWith(joinPrefix)) {
+    const params = new URLSearchParams(window.location.hash.slice(joinPrefix.length));
+    const roomCode = params.get("room")?.trim() ?? "";
+    if (/^[A-Za-z0-9]{4}$/.test(roomCode)) {
+      window.location.replace(controllerJoinUrl(roomCode.toUpperCase(), normalizeLanguage(params.get("lang"), language)));
+      return;
+    }
+  }
+
   const closedReason = new URLSearchParams(window.location.search).get("closed");
   document.title = landingText[language].title;
   document.body.classList.add("hosted-landing-page");
@@ -295,7 +310,7 @@ export function mountHostedLanding(): void {
       return;
     }
 
-    window.location.assign(`/controller/#join?room=${encodeURIComponent(roomCode)}&lang=${encodeURIComponent(language)}`);
+    window.location.assign(controllerJoinUrl(roomCode, language));
   });
 
   renderLanguage();
