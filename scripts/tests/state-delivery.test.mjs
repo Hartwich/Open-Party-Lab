@@ -163,7 +163,7 @@ test("closing a room clears published/unpublished telemetry and deferred deliver
   assert.equal(f.store.get(f.room.code), undefined);
 });
 
-for (const gameId of ["arena-survivor", "air-hockey", "light-trails", "drift-racer", "chaos-kommando"]) {
+for (const gameId of ["arena-survivor", "air-hockey", "light-trails", "drift-racer", "chaos-kommando", "flatterfluff"]) {
   test(`${gameId}: pausing clears real held inputs without firing or changing simulation time`, t => {
     const game = new GameRegistry().get(gameId);
     if (!game) { t.skip("optional game is not installed"); return; }
@@ -179,6 +179,10 @@ for (const gameId of ["arena-survivor", "air-hockey", "light-trails", "drift-rac
     if (gameId === "chaos-kommando") {
       state.heldControls[state.players[0].playerId] = { moveX: 1, moveY: 0, aimX: 0, aimY: 0 };
       state.turn.chargeStartedAt = context.now;
+    }
+    if (gameId === "flatterfluff") {
+      state.players[0].aimInputX = 1;
+      state.players[0].aimInputY = -0.5;
     }
     const before = structuredClone(state);
     const reset = game.serverGame.onPause(state, context);
@@ -201,6 +205,12 @@ for (const gameId of ["arena-survivor", "air-hockey", "light-trails", "drift-rac
       assert.deepEqual(reset.heldControls, {});
       assert.equal(reset.turn.chargeStartedAt, null);
       assert.deepEqual(reset.projectiles, before.projectiles);
+    }
+    if (gameId === "flatterfluff") {
+      assert.equal(reset.players[0].aimInputX, 0);
+      assert.equal(reset.players[0].aimInputY, 0);
+      assert.equal(reset.players[0].aimX, before.players[0].aimX);
+      assert.equal(reset.players[0].aimY, before.players[0].aimY);
     }
     assert.deepEqual(state, before, "pause hook does not mutate the previous snapshot");
   });

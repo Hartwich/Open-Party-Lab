@@ -136,6 +136,22 @@ try {
   assert.equal(phone.getState().player.avatar, avatar);
   assert.equal(host.getState().room.players.length, 2);
 
+  // Aim release (0, 0) must be reliable while active aim updates remain volatile.
+  const origEmit = phone.socket.emit.bind(phone.socket);
+  const inputFlags = [];
+  phone.socket.emit = (event, ...args) => {
+    if (event === "game:input") {
+      inputFlags.push({ input: args[0]?.input, volatile: Boolean(phone.socket.flags.volatile) });
+    }
+    return origEmit(event, ...args);
+  };
+  phone.sendInput({ type: "aim", aimX: 0.75, aimY: -0.25 });
+  phone.sendInput({ type: "aim", aimX: 0, aimY: 0 });
+  phone.socket.emit = origEmit;
+  assert.equal(inputFlags.length, 2);
+  assert.equal(inputFlags[0].volatile, true, "non-zero aim remains volatile");
+  assert.equal(inputFlags[1].volatile, false, "zero aim release is sent reliably");
+
   // Simulate an ACK lost after a successful transport connection. Identity
   // must remain saved and the retry must restore it without a manual click.
   const timeout = phone.socket.timeout.bind(phone.socket);

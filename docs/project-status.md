@@ -1,6 +1,26 @@
 # Project Status
 
-Snapshot date: 2026-12-06
+Snapshot date: 2026-12-25
+
+Flatterfluff restart fix & reliable aim-release delivery (2026-12-25):
+- Controller client (`apps/controller/src/app/controllerSocketClient.ts`):
+  releasing an aim stick (`type: "aim"`, `aimX === 0 && aimY === 0`) is now
+  sent reliably rather than volatile, matching `move (0, 0)` so dropped release
+  packets do not leave crosshairs or aiming sticks drifting (Flatterfluff and
+  Chaos-Kommando). Covered in `scripts/test-session-recovery.mjs`.
+- Flatterfluff (`local-games/flatterfluff`): fixed `FlatterfluffHostScene`
+  restarting with destroyed `scoreboardTexts`/`ammoTexts` on subsequent rounds
+  or mid-round theme toggles (which threw in `renderHud` and left HUD names
+  blank / wiped crosshairs), re-created `FlatterfluffAudioRig` per scene
+  lifecycle, seeded existing event history on mid-round restarts so old hits
+  and sounds do not replay, disabled controls when a phone is not in
+  `gameState.players` (late joiners/spectators), and implemented `onPause` to
+  clear held `aimInputX`/`aimInputY` (covered in `scripts/tests/state-delivery.test.mjs`).
+Verification: `npm --prefix local-games/flatterfluff run typecheck && build`,
+`npm run typecheck`, `npm run build`, `npm run test:connections`,
+`npm run test:game-catalog`, and headless Chrome 3-phone + 1024×768 host QA
+covering Round 1, Round 2 restart, and mid-round theme toggle with zero errors.
+Physical-device QA remains open.
 
 Drift Racer 3D Track Geometry & Kart Grounding Fix (2026-12-06): resolved
 track-boundary folding, lateral ramp triggers, misaligned start/boost ribbons,
