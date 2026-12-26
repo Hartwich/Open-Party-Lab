@@ -67,16 +67,21 @@ function shouldUseVolatileInput(input: unknown): boolean {
     return false;
   }
 
-  const { type: inputType, moveX, moveY, active } = input as {
+  const { type: inputType, moveX, moveY, aimX, aimY, active } = input as {
     type?: unknown;
     moveX?: unknown;
     moveY?: unknown;
+    aimX?: unknown;
+    aimY?: unknown;
     active?: unknown;
   };
 
-  // Releasing the stick must arrive: a dropped stop leaves the figure running
-  // until the player touches the stick again.
-  if (inputType === "move" && moveX === 0 && moveY === 0) {
+  // Releasing the stick must arrive: a dropped stop leaves the figure or
+  // crosshair drifting until the player touches the stick again.
+  if (
+    (inputType === "move" && moveX === 0 && moveY === 0) ||
+    (inputType === "aim" && aimX === 0 && aimY === 0)
+  ) {
     return false;
   }
 
