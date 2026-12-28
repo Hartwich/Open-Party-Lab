@@ -41,6 +41,9 @@ export interface HostText {
   fullscreen: string;
   exitFullscreen: string;
   fpsLabel: string;
+  graphicsModeLabel: string;
+  graphicsQuality: string;
+  graphicsPerformance: string;
   musicVolumeLabel: string;
   soundEffectsVolumeLabel: string;
   hostControlsTitle: string;
@@ -184,6 +187,9 @@ const hostText = {
     fullscreen: "Vollbild",
     exitFullscreen: "Vollbild beenden",
     fpsLabel: "FPS",
+    graphicsModeLabel: "Grafik",
+    graphicsQuality: "Qualität",
+    graphicsPerformance: "Performance",
     musicVolumeLabel: "Musik",
     soundEffectsVolumeLabel: "Soundeffekte",
     hostControlsTitle: "Host-Steuerung",
@@ -307,6 +313,9 @@ const hostText = {
     fullscreen: "Fullscreen",
     exitFullscreen: "Exit fullscreen",
     fpsLabel: "FPS",
+    graphicsModeLabel: "Graphics",
+    graphicsQuality: "Quality",
+    graphicsPerformance: "Performance",
     musicVolumeLabel: "Music",
     soundEffectsVolumeLabel: "Sound effects",
     hostControlsTitle: "Host Controls",

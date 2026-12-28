@@ -1,4 +1,4 @@
-import { normalizeLanguage, type GamePlayerSetupDefinition } from "@open-party-lab/game-core";
+import { normalizeLanguage, resolveGameMinPlayers, type GamePlayerSetupDefinition } from "@open-party-lab/game-core";
 import { hasActiveRound, ROOM_EXTENSION_WINDOW_MS } from "@open-party-lab/protocol";
 import type {
   AckResult,
@@ -280,7 +280,7 @@ export function registerSocketHandlers({
   function maybeAutoStartReadyRound(roomCode: string): boolean {
     const room = roomManager.getRoom(roomCode);
 
-    if (!room || !room.selectedGameId) {
+    if (!room || !room.selectedGameId || room.players.size === 0) {
       return false;
     }
 
@@ -1084,8 +1084,12 @@ export function registerSocketHandlers({
       }
 
       const selectedGame = getSelectedGame(room);
+      const allowsZeroPlayerHostStart =
+        selectedGame !== undefined &&
+        room.players.size === 0 &&
+        resolveGameMinPlayers(selectedGame, room.gameSettingsByGameId[selectedGame.id]) === 0;
 
-      if (selectedGame?.roundCompletionMode === "wait_for_ready") {
+      if (selectedGame?.roundCompletionMode === "wait_for_ready" && !allowsZeroPlayerHostStart) {
         stateBroadcaster.emitError(
           socket,
           "round/not-ready",

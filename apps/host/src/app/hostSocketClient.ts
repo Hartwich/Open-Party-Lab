@@ -9,7 +9,7 @@ import type {
   SupportedLanguage
 } from "@open-party-lab/protocol";
 import { io, type Socket } from "socket.io-client";
-import { ServerClock, startServerClockSync } from "@open-party-lab/game-core";
+import { resolveGameMinPlayers, ServerClock, startServerClockSync } from "@open-party-lab/game-core";
 import { hasActiveRound } from "@open-party-lab/protocol";
 import { getHostText, readStoredHostLanguage, writeStoredHostLanguage } from "../i18n/hostText.js";
 import { hostGameRegistry } from "../games/registry.js";
@@ -361,8 +361,12 @@ export class HostSocketClient {
     }
 
     const selectedGame = this.getSelectedGame();
+    const allowsZeroPlayerHostStart =
+      selectedGame !== undefined &&
+      room.players.length === 0 &&
+      resolveGameMinPlayers(selectedGame, room.selectedGameSettings) === 0;
 
-    if (selectedGame?.roundCompletionMode === "wait_for_ready") {
+    if (selectedGame?.roundCompletionMode === "wait_for_ready" && !allowsZeroPlayerHostStart) {
       this.updateState({ sceneOverride: null });
       return;
     }

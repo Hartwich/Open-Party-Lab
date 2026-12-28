@@ -190,5 +190,13 @@
     "defaultBranch": "main",
     "defaultLocalPath": "local-games/student-activity",
     "alternateLocalPaths": ["local-games/studenten-activity"]
+  },
+  {
+    "id": "cube-protocol",
+    "package": "@open-party-lab/game-cube-protocol",
+    "repo": "https://github.com/Hartwich/cube-protocol.git",
+    "defaultBranch": "main",
+    "defaultLocalPath": "local-games/cube-protocol",
+    "alternateLocalPaths": []
   }
 ]

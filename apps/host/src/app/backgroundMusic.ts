@@ -14,6 +14,21 @@ interface MusicTemplate {
   bassPattern: Array<number | null>;
   padPattern: Array<number | null>;
   barProgression: number[];
+  /** Explicit per-bar chord voicings relative to rootMidi (overrides barProgression + padChordIntervals). */
+  chordVoicings?: number[][];
+  /** Sparkling melodic arpeggio intervals relative to rootMidi. */
+  arpPattern?: Array<number | null>;
+  /** Lyrical counter-melody entering during the second half of the loop. */
+  counterPattern?: Array<number | null>;
+  arpGain?: number;
+  counterGain?: number;
+  arpWave?: OscillatorType;
+  counterWave?: OscillatorType;
+  /** Optional stereo ping-pong delay wet mix (0..0.45) and delay time in seconds. */
+  delayMix?: number;
+  delaySeconds?: number;
+  /** Slight twin-oscillator detune in cents for lush synth leads. */
+  leadDetuneCents?: number;
   kickPattern: number[];
   snarePattern: number[];
   hatPattern: number[];
@@ -267,6 +282,131 @@ const musicTemplates: Record<string, MusicTemplate> = {
     drumGain: 0.13,
     lowpassHz: 2_450
   },
+  puzzlePulse: {
+    bars: 64,
+    legato: true,
+    // 4-Act evolving 64-bar sci-fi puzzle suite (~2m30s at 102 BPM):
+    // Act I (0-15): Curious A-theme | Act II (16-31): Counter-melody groove
+    // Act III (32-47): Luminous F-Lydian breakdown | Act IV (48-63): Triumphant return
+    chordVoicings: [
+      // Act I (bars 0..15)
+      [0, 3, 7, 10, 14], [-4, 0, 4, 7, 11], [3, 7, 10, 14, 15], [-2, 2, 7, 11],
+      [-7, -4, 0, 3, 7], [0, 3, 7, 10], [-4, 0, 4, 7, 11], [-5, 0, 2, 7],
+      [-4, 0, 4, 7, 11], [-2, 2, 7, 11], [-5, -2, 2, 7], [0, 3, 7, 10, 14],
+      [-7, -4, 0, 3, 7], [-2, 2, 7, 11], [-4, 0, 4, 7, 11], [-5, -1, 2, 7],
+      // Act II (bars 16..31)
+      [0, 3, 7, 12], [-4, 0, 4, 9], [3, 7, 12, 14], [-2, 2, 7, 11],
+      [-7, -4, 0, 5], [-5, -2, 2, 7], [-4, 0, 4, 11], [-5, 0, 2, 7],
+      [3, 7, 11, 14], [0, 3, 7, 10], [-7, -4, 0, 3], [-2, 2, 7, 11],
+      [-4, 0, 4, 7], [-5, -1, 2, 7], [0, 3, 7, 10], [-5, 0, 2, 7],
+      // Act III (bars 32..47 — warm Lydian/Major breakdown)
+      [-4, 0, 4, 7, 11], [-2, 2, 7, 11], [-5, -2, 2, 7], [0, 3, 7, 10, 14],
+      [-4, 0, 4, 7, 11], [3, 7, 11, 14], [-7, -4, 0, 3, 7], [-2, 2, 5, 9],
+      [-4, 0, 4, 9, 11], [3, 7, 11, 14], [-2, 2, 7, 11], [0, 3, 7, 10],
+      [-7, -4, 0, 3, 7], [-5, -2, 2, 7], [-4, 0, 4, 7, 11], [-5, 0, 2, 7],
+      // Act IV (bars 48..63 — culminating return)
+      [0, 3, 7, 10, 14], [3, 7, 11, 14], [-4, 0, 4, 7, 11], [-2, 2, 7, 11],
+      [-7, -4, 0, 3, 7], [-4, 0, 4, 7, 11], [-2, 2, 7, 11], [-5, -1, 2, 7],
+      [0, 3, 7, 12], [-4, 0, 4, 11], [3, 7, 12, 14], [-2, 2, 7, 11],
+      [-7, -4, 0, 5], [-4, 0, 4, 11], [-5, 0, 2, 7], [-5, -1, 2, 7]
+    ],
+    barProgression: [
+      0, -4, 3, -2, -7, 0, -4, -5, -4, -2, -5, 0, -7, -2, -4, -5,
+      0, -4, 3, -2, -7, -5, -4, -5, 3, 0, -7, -2, -4, -5, 0, -5,
+      -4, -2, -5, 0, -4, 3, -7, -2, -4, 3, -2, 0, -7, -5, -4, -5,
+      0, 3, -4, -2, -7, -4, -2, -5, 0, -4, 3, -2, -7, -4, -5, -5
+    ],
+    leadPattern: [
+      // Theme A (bars 0..3)
+      12,null,null,15, 14,null,12,null, 10,null,null,12, 7,null,null,null,
+      11,null,null,12, 14,null,15,null, 17,null,15,null, 14,null,12,null,
+      15,null,null,14, 12,null,10,null, 7,null,10,null, 12,null,null,null,
+      11,null,14,null, 12,null,11,null, 7,null,null,null, null,null,null,null,
+      // Theme A' (bars 4..7)
+      14,null,null,17, 15,null,14,null, 12,null,null,10, 12,null,null,null,
+      12,null,null,15, 14,null,12,null, 10,null,7,null, 10,null,null,null,
+      12,null,null,14, 15,null,17,null, 19,null,17,null, 15,null,14,null,
+      14,null,null,12, 11,null,null,12, 14,null,null,null, null,null,null,null,
+      // Theme B / Lydian lift (bars 8..11)
+      16,null,null,19, 17,null,16,null, 14,null,12,null, 14,null,null,null,
+      15,null,null,14, 12,null,15,null, 19,null,null,17, 15,null,null,null,
+      14,null,12,null, 10,null,12,null, 15,null,17,null, 19,null,null,null,
+      17,null,15,null, 14,null,12,null, 11,null,null,null, null,null,null,null,
+      // Resolution phrase (bars 12..15)
+      19,null,null,17, 15,null,14,null, 12,null,null,15, 14,null,null,null,
+      12,null,10,null, 12,null,14,null, 15,null,14,null, 12,null,null,null,
+      11,null,null,12, 14,null,15,null, 17,null,15,null, 14,null,12,null,
+      12,null,null,null, 10,null,null,null, 7,null,null,null, null,null,null,null
+    ],
+    counterPattern: [
+      7,null,null,null, null,null,10,null, 12,null,null,null, null,null,10,null,
+      7,null,null,null, null,null,9,null, 11,null,null,null, null,null,7,null,
+      10,null,null,null, null,null,12,null, 14,null,null,null, null,null,12,null,
+      11,null,null,null, null,null,7,null, 9,null,null,null, null,null,null,null
+    ],
+    arpPattern: [
+      0,null,7,12, 14,null,12,7, 3,null,7,12, 15,null,12,7
+    ],
+    bassPattern: [0,null,null,null, null,null,0,null, 7,null,null,null, null,null,3,null],
+    padPattern: [0,null,null,null],
+    kickPattern: [0.68,0,0,0, 0,0,0.34,0, 0.56,0,0,0, 0,0,0.28,0],
+    snarePattern: [0,0,0,0, 0.42,0,0,0, 0,0,0,0, 0.46,0,0,0.14],
+    hatPattern: [0.1,0,0.14,0, 0.1,0,0.14,0, 0.1,0,0.14,0.06, 0.1,0,0.16,0.08],
+    leadWave: "triangle",
+    counterWave: "sine",
+    arpWave: "sine",
+    bassWave: "triangle",
+    padWave: "sine",
+    padChordIntervals: [0, 7, 12],
+    leadGain: 0.062,
+    counterGain: 0.036,
+    arpGain: 0.03,
+    bassGain: 0.105,
+    padGain: 0.095,
+    drumGain: 0.115,
+    delayMix: 0.28,
+    delaySeconds: 0.36,
+    leadDetuneCents: 6,
+    lowpassHz: 2_650
+  },
+  puzzleVictory: {
+    bars: 32,
+    legato: true,
+    // Bright Cmaj9 -> Am9 -> Fmaj7 -> G6/9 uplift (32 bars ~1m11s)
+    chordVoicings: [
+      [0, 4, 7, 11, 14], [-3, 0, 4, 7, 11], [5, 9, 12, 16], [7, 11, 14, 16],
+      [0, 4, 7, 11, 14], [-3, 0, 4, 7, 11], [5, 9, 12, 16], [7, 11, 14, 19],
+      [5, 9, 12, 16], [7, 11, 14, 19], [4, 7, 11, 14], [-3, 0, 4, 7, 11],
+      [2, 5, 9, 12], [7, 11, 14, 16], [0, 4, 7, 11, 14], [0, 4, 7, 11, 16]
+    ],
+    barProgression: [0, -3, 5, 7, 0, -3, 5, 7, 5, 7, 4, -3, 2, 7, 0, 0],
+    leadPattern: [
+      12,null,16,null, 19,null,null,16, 14,null,12,null, 11,null,null,null,
+      12,null,14,null, 16,null,19,null, 21,null,19,null, 16,null,14,null,
+      12,null,16,null, 19,null,21,null, 24,null,21,null, 19,null,16,null,
+      14,null,16,null, 19,null,14,null, 12,null,null,null, null,null,null,null
+    ],
+    arpPattern: [0,7,12,16, 19,16,12,7, 4,7,11,14, 19,14,11,7],
+    bassPattern: [0,null,null,null, 7,null,null,null, 0,null,null,null, 7,null,null,null],
+    padPattern: [0,null,null,null],
+    kickPattern: [0.5,0,0,0, 0,0,0,0, 0.42,0,0,0, 0,0,0,0],
+    snarePattern: [],
+    hatPattern: [0.06,0,0.08,0, 0.06,0,0.08,0, 0.06,0,0.08,0, 0.06,0,0.1,0],
+    leadWave: "triangle",
+    arpWave: "sine",
+    bassWave: "sine",
+    padWave: "sine",
+    padChordIntervals: [0, 7, 12, 16],
+    leadGain: 0.068,
+    arpGain: 0.03,
+    bassGain: 0.085,
+    padGain: 0.095,
+    drumGain: 0.08,
+    delayMix: 0.3,
+    delaySeconds: 0.32,
+    leadDetuneCents: 5,
+    lowpassHz: 3_000
+  },
   strategy: {
     leadPattern: [0, null, 3, null, 7, null, 12, null, 10, null, 7, null, 5, null, 3, null],
     bassPattern: [0, null, null, null, -5, null, null, null, -2, null, null, null, -5, null, null, null],
@@ -517,9 +657,46 @@ async function renderTrackLoop(profile: MusicProfile): Promise<AudioBuffer> {
   lowpass.connect(compressor);
   compressor.connect(context.destination);
 
+  // Optional stereo ping-pong delay send bus for spacious melodic synths/arps
+  let fxSend: GainNode | null = null;
+  if (profile.delayMix && profile.delayMix > 0) {
+    fxSend = context.createGain();
+    fxSend.gain.value = Math.min(0.45, profile.delayMix);
+    const delayTime = profile.delaySeconds ?? 0.33;
+    const delayL = context.createDelay(1.0);
+    const delayR = context.createDelay(1.0);
+    delayL.delayTime.value = delayTime;
+    delayR.delayTime.value = delayTime * 1.33;
+    const fbL = context.createGain();
+    const fbR = context.createGain();
+    fbL.gain.value = 0.25;
+    fbR.gain.value = 0.24;
+    const damp = context.createBiquadFilter();
+    damp.type = "lowpass";
+    damp.frequency.value = 1_850;
+    const panL = context.createStereoPanner();
+    const panR = context.createStereoPanner();
+    panL.pan.value = -0.58;
+    panR.pan.value = 0.58;
+
+    fxSend.connect(damp);
+    damp.connect(delayL);
+    delayL.connect(fbL);
+    fbL.connect(delayR);
+    delayR.connect(fbR);
+    fbR.connect(delayL);
+    delayL.connect(panL);
+    delayR.connect(panR);
+    panL.connect(masterGain);
+    panR.connect(masterGain);
+  }
+
   for (let barIndex = 0; barIndex < bars; barIndex += 1) {
     const barOffset = profile.barProgression[barIndex % profile.barProgression.length] ?? 0;
     const isVariationSection = barIndex >= bars / 2;
+    const explicitVoicing = profile.chordVoicings
+      ? profile.chordVoicings[barIndex % profile.chordVoicings.length]
+      : null;
 
     for (let beatIndex = 0; beatIndex < profile.padPattern.length; beatIndex += 1) {
       const noteOffset = profile.padPattern[beatIndex];
@@ -529,18 +706,20 @@ async function renderTrackLoop(profile: MusicProfile): Promise<AudioBuffer> {
       }
 
       const startTime = (barIndex * beatsPerBar + beatIndex) * beatDuration;
+      const intervals = explicitVoicing ?? profile.padChordIntervals;
+      const baseNote = explicitVoicing ? profile.rootMidi + noteOffset : profile.rootMidi + barOffset + noteOffset;
 
-      for (const chordOffset of profile.padChordIntervals) {
+      for (const chordOffset of intervals) {
         scheduleTone(context, masterGain, {
           time: startTime,
           duration: beatDuration * (profile.legato ? 4.4 : isVariationSection ? 2.15 : 1.9),
-          frequency: midiToFrequency(profile.rootMidi + barOffset + noteOffset + chordOffset),
+          frequency: midiToFrequency(baseNote + chordOffset),
           wave: profile.padWave,
-          gain: (profile.padGain / Math.max(1, profile.padChordIntervals.length)) * (isVariationSection ? 1.08 : 1),
+          gain: (profile.padGain / Math.max(1, intervals.length)) * (isVariationSection ? 1.12 : 1),
           lowpassHz: Math.max(700, profile.lowpassHz - 900),
-          pan: (chordOffset - 6) / 16,
-          attack: profile.legato ? .5 : 0.08,
-          release: profile.legato ? .8 : isVariationSection ? 0.34 : 0.28
+          pan: (chordOffset - 6) / 18,
+          attack: profile.legato ? .45 : 0.08,
+          release: profile.legato ? .85 : isVariationSection ? 0.34 : 0.28
         });
       }
     }
@@ -577,17 +756,86 @@ async function renderTrackLoop(profile: MusicProfile): Promise<AudioBuffer> {
     if (leadOffset !== null && leadOffset !== undefined) {
       const leadLift = !profile.legato && isVariationSection && stepInBar % 8 === 0 ? 12 : 0;
       const leadGainMultiplier = isVariationSection && stepInBar >= 8 ? 1.08 : 1;
-      scheduleTone(context, masterGain, {
+      const leadMidi = profile.chordVoicings
+        ? profile.rootMidi + leadOffset + (isVariationSection && stepInBar % 16 === 0 ? 0 : 0)
+        : profile.rootMidi + 12 + barOffset + leadOffset + leadLift;
+      const leadFreq = midiToFrequency(leadMidi);
+      const leadDur = stepDuration * (profile.legato ? 4.6 : isVariationSection && stepInBar >= 12 ? 2.3 : 1.8);
+      const leadPan = (stepInBar + barIndex) % 2 === 0 ? -0.14 : 0.14;
+      const leadOpts = {
         time,
-        duration: stepDuration * (profile.legato ? 5 : isVariationSection && stepInBar >= 12 ? 2.3 : 1.8),
-        frequency: midiToFrequency(profile.rootMidi + 12 + barOffset + leadOffset + leadLift),
+        duration: leadDur,
+        frequency: leadFreq,
         wave: profile.leadWave,
         gain: profile.leadGain * leadGainMultiplier,
         lowpassHz: Math.max(1_000, profile.lowpassHz + 900),
-        pan: (stepInBar + barIndex) % 2 === 0 ? -0.12 : 0.12,
-        attack: profile.legato ? .035 : 0.008,
-        release: profile.legato ? .45 : 0.1
-      });
+        pan: leadPan,
+        attack: profile.legato ? .032 : 0.008,
+        release: profile.legato ? .42 : 0.1
+      };
+      scheduleTone(context, masterGain, leadOpts);
+      if (fxSend) {
+        scheduleTone(context, fxSend, { ...leadOpts, gain: leadOpts.gain * 0.72 });
+      }
+      if (profile.leadDetuneCents && profile.leadDetuneCents > 0) {
+        const detuneRatio = Math.pow(2, profile.leadDetuneCents / 1200);
+        scheduleTone(context, masterGain, {
+          ...leadOpts,
+          frequency: leadFreq * detuneRatio,
+          gain: leadOpts.gain * 0.42,
+          pan: -leadPan
+        });
+      }
+    }
+
+    if (profile.arpPattern && profile.arpGain && profile.arpGain > 0) {
+      const arpOffset = profile.arpPattern[stepInBar % profile.arpPattern.length];
+      if (arpOffset !== null && arpOffset !== undefined) {
+        const arpBase = profile.chordVoicings
+          ? profile.rootMidi + 12 + barOffset + arpOffset
+          : profile.rootMidi + 12 + barOffset + arpOffset;
+        const arpOpts = {
+          time,
+          duration: stepDuration * 2.1,
+          frequency: midiToFrequency(arpBase),
+          wave: profile.arpWave ?? "sine",
+          gain: profile.arpGain * (isVariationSection ? 1.15 : 0.92),
+          lowpassHz: Math.max(1_400, profile.lowpassHz + 1_200),
+          pan: Math.sin(stepIndex * 0.7) * 0.45,
+          attack: 0.006,
+          release: 0.18
+        };
+        scheduleTone(context, masterGain, arpOpts);
+        if (fxSend) {
+          scheduleTone(context, fxSend, { ...arpOpts, gain: arpOpts.gain * 0.85 });
+        }
+      }
+    }
+
+    if (profile.counterPattern && profile.counterGain && profile.counterGain > 0) {
+      const counterActive = bars >= 48
+        ? (barIndex >= 16 && barIndex < 32) || barIndex >= 48
+        : isVariationSection;
+      const counterOffset = counterActive
+        ? profile.counterPattern[stepIndex % profile.counterPattern.length]
+        : null;
+      if (counterOffset !== null && counterOffset !== undefined) {
+        const cOpts = {
+          time,
+          duration: stepDuration * 6.0,
+          frequency: midiToFrequency(profile.rootMidi + counterOffset),
+          wave: profile.counterWave ?? "sine",
+          gain: profile.counterGain,
+          lowpassHz: Math.max(1_000, profile.lowpassHz),
+          pan: 0.22,
+          attack: 0.05,
+          release: 0.45
+        };
+        scheduleTone(context, masterGain, cOpts);
+        if (fxSend) {
+          scheduleTone(context, fxSend, { ...cOpts, gain: cOpts.gain * 0.65 });
+        }
+      }
     }
 
     if (kick > 0) {

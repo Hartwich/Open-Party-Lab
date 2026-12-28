@@ -51,3 +51,5 @@ apps/controller/public/card-table/
 apps/host/public/tap-race/
 apps/host/public/schattenjagd/
 apps/controller/public/schattenjagd/
+apps/host/public/cube-protocol/
+apps/controller/public/cube-protocol/

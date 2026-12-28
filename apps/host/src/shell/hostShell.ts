@@ -115,7 +115,7 @@ function resolveAction(
     };
   }
 
-  if (requiresReadyAutoStart(selected)) {
+  if (requiresReadyAutoStart(selected) && (players.length > 0 || minimumPlayers > 0)) {
     const ready = players.filter((player) => player.isReady).length;
 
     return {

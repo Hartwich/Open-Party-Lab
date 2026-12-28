@@ -80,9 +80,26 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
   const onMoveChangeRef = useRef(model.onMoveChange);
   const holdRepeatRef = useRef<number | null>(null);
   const [thumbOffset, setThumbOffset] = useState({ x: 0, y: 0, active: false });
+  const [isLandscape, setIsLandscape] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth > window.innerHeight : false
+  );
   const minimal = Boolean(model.minimal);
   const cleanChrome = Boolean(model.cleanChrome);
+  const responsivePad = model.layoutMode === "responsive_pad";
   const actionButtons = minimal ? [] : model.actionButtons ?? [];
+
+  useEffect(() => {
+    if (!responsivePad || typeof window === "undefined") return;
+    const updateOrientation = () => setIsLandscape(window.innerWidth > window.innerHeight);
+    updateOrientation();
+    window.addEventListener("resize", updateOrientation);
+    const mq = window.matchMedia?.("(orientation: landscape)");
+    mq?.addEventListener?.("change", updateOrientation);
+    return () => {
+      window.removeEventListener("resize", updateOrientation);
+      mq?.removeEventListener?.("change", updateOrientation);
+    };
+  }, [responsivePad]);
   const buttonColumns =
     model.actionButtonColumns ??
     (actionButtons.length >= 4 ? 2 : 1);
@@ -228,6 +245,296 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
     }
 
     resetStick();
+  }
+
+  if (responsivePad) {
+    const accent = model.accentColor ?? "var(--accent)";
+    const stickDiameter = isLandscape
+      ? "min(82dvh, 56vw, 410px)"
+      : "min(84vw, 58dvh, 410px)";
+    const primaryBtn = actionButtons[1] ?? null; // Ping (convenient primary spot)
+    const secondaryBtn = actionButtons[0] ?? null; // Reset (tucked safely away)
+
+    const renderCompactPill = (
+      btn: typeof actionButtons[number],
+      size: "small" | "medium"
+    ) => {
+      const btnDisabled = model.disabled && btn.id !== "ping" ? true : Boolean(btn.disabled);
+      const btnColor = btn.accentColor ?? accent;
+      return (
+        <button
+          key={btn.id}
+          type="button"
+          disabled={btnDisabled}
+          onPointerDown={(event) => {
+            if (btnDisabled) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            btn.onPress();
+          }}
+          onPointerUp={() => btn.onRelease?.()}
+          onPointerCancel={() => btn.onRelease?.()}
+          onLostPointerCapture={() => btn.onRelease?.()}
+          style={{
+            minHeight: size === "medium" ? 52 : 38,
+            minWidth: size === "medium" ? 96 : 74,
+            padding: size === "medium" ? "10px 18px" : "6px 12px",
+            borderRadius: "999px",
+            border: `1px solid ${btnDisabled ? "var(--panel-border)" : `color-mix(in srgb, ${btnColor} 72%, transparent)`}`,
+            background: btnDisabled
+              ? "color-mix(in srgb, var(--surface) 70%, transparent)"
+              : `linear-gradient(180deg, color-mix(in srgb, ${btnColor} 28%, var(--surface-raised)) 0%, color-mix(in srgb, ${btnColor} 14%, var(--surface)) 100%)`,
+            color: btnDisabled ? "var(--text-muted)" : "var(--ink)",
+            fontWeight: 800,
+            fontSize: size === "medium" ? "0.95rem" : "0.78rem",
+            letterSpacing: "0.04em",
+            whiteSpace: "nowrap",
+            boxShadow: btnDisabled ? "none" : `0 6px 16px color-mix(in srgb, ${btnColor} 20%, transparent)`,
+            touchAction: "manipulation",
+            userSelect: "none",
+            cursor: btnDisabled ? "default" : "pointer"
+          }}
+        >
+          {btn.label}
+        </button>
+      );
+    };
+
+    const statusBadge = (
+      <div
+        style={{
+          display: "grid",
+          gap: 2,
+          minWidth: 0,
+          textAlign: isLandscape ? "right" : "center"
+        }}
+      >
+        <div
+          style={{
+            fontSize: isLandscape ? "1.02rem" : "0.95rem",
+            fontWeight: 900,
+            color: accent,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap"
+          }}
+        >
+          {model.title}
+        </div>
+        {model.subtitle ? (
+          <div
+            style={{
+              fontSize: "0.74rem",
+              color: "var(--text-muted)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap"
+            }}
+          >
+            {model.subtitle}
+          </div>
+        ) : null}
+        {model.stats?.length ? (
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              justifyContent: isLandscape ? "flex-end" : "center",
+              fontSize: "0.72rem",
+              fontWeight: 800,
+              color: "var(--ink-soft)",
+              marginTop: 2
+            }}
+          >
+            {model.stats.map((st) => (
+              <span
+                key={st.label}
+                style={{
+                  padding: "2px 7px",
+                  borderRadius: "999px",
+                  background: st.highlighted
+                    ? `color-mix(in srgb, ${accent} 24%, transparent)`
+                    : "color-mix(in srgb, var(--surface-raised) 70%, transparent)"
+                }}
+              >
+                {st.label}: {st.value}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+
+    const joystickElement = (
+      <div
+        ref={padRef}
+        onPointerDown={beginPointer}
+        onPointerMove={movePointer}
+        onPointerUp={endPointer}
+        onPointerCancel={endPointer}
+        onLostPointerCapture={endPointer}
+        style={{
+          position: "relative",
+          width: stickDiameter,
+          aspectRatio: "1 / 1",
+          borderRadius: "999px",
+          touchAction: "none",
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+          flexShrink: 0,
+          background: model.disabled
+            ? "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--surface-raised) 78%, transparent) 0%, color-mix(in srgb, var(--paper) 96%, transparent) 72%)"
+            : `radial-gradient(circle at 50% 50%, color-mix(in srgb, ${accent} 22%, transparent) 0%, color-mix(in srgb, var(--paper) 96%, transparent) 76%)`,
+          border: `2px solid ${model.disabled ? "var(--panel-border)" : `color-mix(in srgb, ${accent} 80%, transparent)`}`,
+          boxShadow: model.disabled
+            ? "inset 0 0 0 1px color-mix(in srgb, var(--muted) 12%, transparent)"
+            : `inset 0 0 0 1px color-mix(in srgb, ${accent} 24%, transparent), 0 18px 42px color-mix(in srgb, ${accent} 16%, transparent)`
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            inset: "18%",
+            borderRadius: "999px",
+            border: "1px solid color-mix(in srgb, var(--muted) 20%, transparent)"
+          }}
+        />
+        <div
+          style={{
+            position: "absolute",
+            inset: "36%",
+            borderRadius: "999px",
+            border: "1px solid color-mix(in srgb, var(--muted) 14%, transparent)"
+          }}
+        />
+        <div
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: "50%",
+            width: "28%",
+            aspectRatio: "1 / 1",
+            transform: `translate(calc(-50% + ${thumbOffset.x}px), calc(-50% + ${thumbOffset.y}px))`,
+            borderRadius: "999px",
+            background: model.disabled
+              ? "linear-gradient(180deg, color-mix(in srgb, var(--line-strong) 86%, transparent) 0%, color-mix(in srgb, var(--surface-raised) 96%, transparent) 100%)"
+              : `linear-gradient(180deg, ${accent} 0%, color-mix(in srgb, ${accent} 62%, #020617) 100%)`,
+            boxShadow: thumbOffset.active
+              ? `0 14px 32px color-mix(in srgb, ${accent} 44%, transparent)`
+              : "0 10px 24px color-mix(in srgb, var(--surface) 32%, transparent)",
+            border: "1px solid rgba(255,255,255,0.28)",
+            display: "grid",
+            placeItems: "center",
+            color: "#ffffff",
+            fontWeight: 900,
+            letterSpacing: "0.08em",
+            fontSize: "0.85rem",
+            textShadow: "0 2px 6px rgba(0,0,0,0.45)",
+            transition: activePointerIdRef.current === null ? "transform 100ms ease-out, box-shadow 140ms ease-out" : "none"
+          }}
+        >
+          {model.centerLabel ?? text.move}
+        </div>
+      </div>
+    );
+
+    if (isLandscape) {
+      return (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1.35fr) minmax(150px, 0.65fr)",
+            alignItems: "center",
+            gap: 14,
+            height: SAFE_VIEWPORT_HEIGHT,
+            width: "100%",
+            boxSizing: "border-box",
+            overflow: "hidden",
+            paddingInline: "clamp(10px, 2.5vw, 24px)",
+            paddingBlock: "8px"
+          }}
+        >
+          <div style={{ display: "grid", placeItems: "center", justifyItems: "start" }}>
+            {joystickElement}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              alignItems: "flex-end",
+              height: "100%",
+              paddingTop: "66px", // Clear the fixed 52x52 top-right fullscreen button
+              paddingBottom: "10px",
+              boxSizing: "border-box",
+              gap: 12
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, width: "100%" }}>
+              {secondaryBtn ? renderCompactPill(secondaryBtn, "small") : null}
+              {statusBadge}
+            </div>
+            {model.ready ? <ReadyPanel ready={model.ready} /> : null}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", width: "100%" }}>
+              {primaryBtn ? renderCompactPill(primaryBtn, "medium") : null}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
+          height: SAFE_VIEWPORT_HEIGHT,
+          width: "100%",
+          boxSizing: "border-box",
+          overflow: "hidden",
+          paddingInline: "10px",
+          paddingTop: "6px",
+          paddingBottom: "max(12px, 2.5dvh)"
+        }}
+      >
+        {/* Top row leaves 66px clearance on the right for the fixed fullscreen button */}
+        <div
+          style={{
+            width: "100%",
+            paddingRight: "66px",
+            boxSizing: "border-box",
+            minHeight: "48px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center"
+          }}
+        >
+          {statusBadge}
+        </div>
+        {/* Dedicated compact utility row below fullscreen corner */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            width: "100%",
+            gap: 10,
+            marginTop: "2px"
+          }}
+        >
+          <div>{secondaryBtn ? renderCompactPill(secondaryBtn, "small") : null}</div>
+          <div>{primaryBtn ? renderCompactPill(primaryBtn, "small") : null}</div>
+        </div>
+        {model.ready ? <div style={{ width: "100%" }}><ReadyPanel ready={model.ready} /></div> : null}
+        <div style={{ flex: 1, display: "flex", alignItems: "flex-end", justifyContent: "center", width: "100%" }}>
+          {joystickElement}
+        </div>
+      </div>
+    );
   }
 
   return (

@@ -209,7 +209,7 @@ export function resolveGameMinPlayers(
   const override = rule && rawValue !== undefined ? rule.values[String(rawValue)] : undefined;
 
   return typeof override === "number" && Number.isFinite(override)
-    ? Math.max(1, Math.round(override))
+    ? Math.max(0, Math.round(override))
     : manifest.minPlayers;
 }
 

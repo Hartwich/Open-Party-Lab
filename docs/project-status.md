@@ -1,6 +1,15 @@
 # Project Status
 
-Snapshot date: 2026-12-25
+Snapshot date: 2026-12-28
+
+Platform improvements & Cube Protocol public release (2026-12-28):
+- **Controller (`VirtualJoystickLayout.tsx`, `models.ts`)**: responsive layout maximizing joystick area in both landscape (left) and portrait (bottom), swapped smaller Ping/Reset buttons, and clearance from the fullscreen button.
+- **Performance Mode (`apps/host/src/app/performanceMode.ts`, `hostControlsOverlay.ts`, `hostText.ts`, `hostAdditionalText.ts`)**: host toggle capping render resolution (`setPixelRatio(0.75)`), disabling dynamic shadow maps, and switching 3D scenes to lightweight stylized materials.
+- **Extended background music (`apps/host/src/app/backgroundMusic.ts`)**: added longer, more melodic `puzzlePulse` and `puzzleVictory` procedural tracks.
+- **Generic zero-player setting support (`packages/game-core/src/types/GameManifest.ts`, `apps/server/src/rooms/roomLifecycle.ts`, `apps/server/src/network/socket/registerSocketHandlers.ts`, `apps/host/src/app/hostSocketClient.ts`, `apps/host/src/shell/hostShell.ts`)**: allows `minPlayersBySetting` to resolve to `0` when explicitly configured by a game manifest.
+- **Cube Protocol registration (`config/known-games.json`, `.gitignore`)**: registered `https://github.com/Hartwich/cube-protocol.git` (`defaultBranch: "main"`) and ignored synced `apps/host/public/cube-protocol/` and `apps/controller/public/cube-protocol/` asset copies.
+- **Cube Protocol (public Marshmallow edition, `local-games/cube-protocol`)**: 3D co-op puzzle for 2–4 players with 50 chambers (bespoke 2P/3P/4P variants = 150 total), 21 Blender-authored Marshmallow GLB assets, high-contrast goal pads with floating markers, edge-triggered 420 ms teleporters, AND-linked pressure plates (`andGroup`), momentary `pulseMs` spike bursts, multi-elevation lifts, and full 5-locale copy (`de`, `en`, `es`, `fr`, `pt-BR`).
+- Verification: `local-games/cube-protocol` `main` passed `typecheck`, `build`, and 44/44 simulation tests.
 
 Flatterfluff restart fix & reliable aim-release delivery (2026-12-25):
 - Controller client (`apps/controller/src/app/controllerSocketClient.ts`):

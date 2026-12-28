@@ -13,6 +13,11 @@ import { themeNames, type ThemeName } from "@open-party-lab/ui-kit";
 import { hostTheme, partyTheme } from "../ui/theme/theme.js";
 import { readHostMusicVolume, setHostMusicVolume } from "./backgroundMusic.js";
 import { readHostSoundEffectsVolume, setHostSoundEffectsVolume } from "./audioVolume.js";
+import {
+  installHostPerformanceModeAttribute,
+  readHostPerformanceMode,
+  setHostPerformanceMode
+} from "./performanceMode.js";
 import { OPEN_HOST_CONTROLS_EVENT, SHELL_ACTIVE_ATTRIBUTE } from "../shell/hostShell.js";
 import {
   applyStyles,
@@ -331,6 +336,54 @@ export function mountHostControlsOverlay(
       currentFps = fps;
       writeStoredNumber(fpsPreferenceKey, fps);
       applyHostFps(game, fps);
+      syncView();
+    });
+  }
+
+  /*
+   * Graphics mode (Quality vs Performance).
+   * Games with 3D scenes read the attribute/event live to lower render resolution,
+   * disable dynamic shadow maps, and switch to lightweight stylized shaders.
+   */
+  installHostPerformanceModeAttribute();
+  let currentPerformanceMode = readHostPerformanceMode();
+
+  const graphicsSection = document.createElement("section");
+  graphicsSection.style.display = "grid";
+  graphicsSection.style.gap = "8px";
+  card.appendChild(graphicsSection);
+
+  const graphicsLabel = document.createElement("div");
+  graphicsLabel.style.fontSize = "12px";
+  graphicsLabel.style.letterSpacing = "0.12em";
+  graphicsLabel.style.textTransform = "uppercase";
+  graphicsLabel.style.color = "var(--muted)";
+  graphicsSection.appendChild(graphicsLabel);
+
+  const graphicsButtons = document.createElement("div");
+  graphicsButtons.style.display = "grid";
+  graphicsButtons.style.gridTemplateColumns = "repeat(2, minmax(0, 1fr))";
+  graphicsButtons.style.gap = "8px";
+  graphicsSection.appendChild(graphicsButtons);
+
+  const graphicsQualityButton = document.createElement("button");
+  const graphicsPerfButton = document.createElement("button");
+  for (const [enabled, btn] of [[false, graphicsQualityButton], [true, graphicsPerfButton]] as const) {
+    btn.type = "button";
+    btn.style.padding = "13px 12px";
+    btn.style.borderRadius = "14px";
+    btn.style.border = hostChrome.border.subtle;
+    btn.style.background = hostTheme.panelMuted;
+    btn.style.color = hostTheme.text;
+    btn.style.fontFamily = hostTheme.titleFont;
+    btn.style.fontSize = "15px";
+    btn.style.fontWeight = "800";
+    btn.style.cursor = "pointer";
+    btn.style.minHeight = "48px";
+    graphicsButtons.appendChild(btn);
+    btn.addEventListener("click", () => {
+      if (currentPerformanceMode === enabled) return;
+      currentPerformanceMode = setHostPerformanceMode(enabled);
       syncView();
     });
   }
@@ -753,6 +806,9 @@ export function mountHostControlsOverlay(
     subtitle.textContent = text.hostControlsSubtitle;
     closeButton.textContent = text.close;
     fpsLabel.textContent = text.fpsLabel;
+    graphicsLabel.textContent = text.graphicsModeLabel;
+    graphicsQualityButton.textContent = text.graphicsQuality;
+    graphicsPerfButton.textContent = text.graphicsPerformance;
     languageLabel.textContent = text.languageLabel;
     themeLabel.textContent = text.themeLabel;
     volumeLabel.textContent = text.musicVolumeLabel;
@@ -774,6 +830,14 @@ export function mountHostControlsOverlay(
 
     for (const [fps, button] of fpsButtonMap) {
       const active = fps === currentFps;
+      button.style.background = active ? hostTheme.accent : hostTheme.panelMuted;
+      button.style.borderColor = active ? hostTheme.accentStrong : hostTheme.line;
+      button.style.boxShadow = active ? hostChrome.focusRing : "none";
+      button.style.color = active ? hostTheme.onAccent : hostTheme.text;
+    }
+
+    for (const [enabled, button] of [[false, graphicsQualityButton], [true, graphicsPerfButton]] as const) {
+      const active = currentPerformanceMode === enabled;
       button.style.background = active ? hostTheme.accent : hostTheme.panelMuted;
       button.style.borderColor = active ? hostTheme.accentStrong : hostTheme.line;
       button.style.boxShadow = active ? hostChrome.focusRing : "none";

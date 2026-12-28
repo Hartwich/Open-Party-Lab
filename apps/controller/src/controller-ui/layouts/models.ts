@@ -207,6 +207,12 @@ export interface VirtualJoystickLayoutModel {
    */
   // "lower-middle" places the pad centre at 62.5% of the viewport height.
   stickPlacement?: "center" | "bottom" | "lower-middle";
+  /**
+   * "responsive_pad": fills the safe viewport, places a large joystick at the
+   * bottom in portrait and on the left in landscape, and renders compact utility
+   * action pills neatly away from the thumb area.
+   */
+  layoutMode?: "default" | "responsive_pad";
   disabled: boolean;
   accentColor?: string;
   resetKey: string;

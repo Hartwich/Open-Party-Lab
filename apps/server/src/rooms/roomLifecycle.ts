@@ -152,9 +152,6 @@ export function canStartRound(room: RoomRecord, selectedGame: AvailableGameDto |
   }
 
   const players = [...room.players.values()];
-  const allPlayersReady = players.length > 0 && players.every((player) => player.isReady);
-  const allRequiredPlayerSetupChoicesSelected = areRequiredPlayerSetupChoicesSelected(room, selectedGame);
-  const setupConfirmed = isLobbySetupConfirmed(room, selectedGame);
   const minimumPlayers = resolveGameMinPlayers(
     selectedGame,
     room.gameSettingsByGameId[selectedGame.id]
@@ -163,6 +160,11 @@ export function canStartRound(room: RoomRecord, selectedGame: AvailableGameDto |
     selectedGame,
     room.gameSettingsByGameId[selectedGame.id]
   );
+  const allPlayersReady =
+    (minimumPlayers === 0 || players.length > 0) &&
+    players.every((player) => player.isReady);
+  const allRequiredPlayerSetupChoicesSelected = areRequiredPlayerSetupChoicesSelected(room, selectedGame);
+  const setupConfirmed = isLobbySetupConfirmed(room, selectedGame);
 
   return (
     allPlayersReady &&
