@@ -1,6 +1,10 @@
 # Project Status
 
-Snapshot date: 2026-12-28
+Snapshot date: 2026-12-29
+
+Catalog order & Cube Protocol README update (2026-12-29):
+- **Game catalog order (`config/known-games.json`)**: ordered games so `cube-protocol` appears first, followed by `zeichnen-und-erraten`, `blickwinkel`, `pantomime`, `buzzwort`, `card-table`, `schaetzorama`, `word-tiles`, `minions-td`, `chaos-kommando`, `drift-racer`, and `arena-survivor`, then the remaining 11 games.
+- **Cube Protocol (`local-games/cube-protocol`)**: translated `README.md` to English and added a live in-game Marshmallow screenshot at `docs/screenshots/host.png`.
 
 Platform improvements & Cube Protocol public release (2026-12-28):
 - **Controller (`VirtualJoystickLayout.tsx`, `models.ts`)**: responsive layout maximizing joystick area in both landscape (left) and portrait (bottom), swapped smaller Ping/Reset buttons, and clearance from the fullscreen button.
@@ -230,6 +234,14 @@ parallel hosts/full-state/patch delivery. These regressions use a synthetic game
 and do not require optional game checkouts. Platform typecheck and full build
 passed; existing Vite bundle-size warnings remain. No physical-device or rendered
 browser checks were performed for this connection/state change.
+
+Studenten Activity controller and rules update
+
+The phone shows role-specific actions, team membership, card progress and
+editable private submissions. Drawing supports undo and clear. The host gives
+the canvas more room and shows only submitted counts during collection.
+Skipping requires another card. If an actor disconnects before revealing,
+the same team retains the turn after the reconnect grace period.
 
 Studenten Activity (2026-10-30): new optional local game `studenten-activity`.
 A fixed pool passes through Explain, Draw, One Word and Charades, reshuffled per

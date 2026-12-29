@@ -1,5 +1,110 @@
 [
   {
+    "id": "cube-protocol",
+    "package": "@open-party-lab/game-cube-protocol",
+    "repo": "https://github.com/Hartwich/cube-protocol.git",
+    "defaultBranch": "main",
+    "defaultLocalPath": "local-games/cube-protocol",
+    "alternateLocalPaths": []
+  },
+  {
+    "id": "zeichnen-und-erraten",
+    "package": "@open-party-lab/game-zeichnen-und-erraten",
+    "repo": "https://github.com/Hartwich/zeichnen-und-erraten.git",
+    "defaultLocalPath": "local-games/zeichnen-und-erraten",
+    "alternateLocalPaths": [
+      "../zeichnen-und-erraten"
+    ]
+  },
+  {
+    "id": "blickwinkel",
+    "package": "@open-party-lab/game-blickwinkel",
+    "repo": "https://github.com/Hartwich/blickwinkel.git",
+    "defaultLocalPath": "local-games/blickwinkel",
+    "alternateLocalPaths": []
+  },
+  {
+    "id": "pantomime",
+    "package": "@open-party-lab/game-pantomime",
+    "repo": "https://github.com/Hartwich/pantomime.git",
+    "defaultLocalPath": "local-games/pantomime",
+    "alternateLocalPaths": [
+      "../pantomime"
+    ]
+  },
+  {
+    "id": "buzzwort",
+    "package": "@open-party-lab/game-buzzwort",
+    "repo": "https://github.com/Hartwich/buzzwort.git",
+    "defaultLocalPath": "local-games/buzzwort",
+    "alternateLocalPaths": [
+      "../buzzwort"
+    ]
+  },
+  {
+    "id": "card-table",
+    "package": "@open-party-lab/game-card-table",
+    "repo": "https://github.com/Hartwich/card-table.git",
+    "defaultLocalPath": "local-games/card-table",
+    "alternateLocalPaths": [
+      "../card-table"
+    ]
+  },
+  {
+    "id": "schaetzorama",
+    "package": "@open-party-lab/game-schaetzorama",
+    "repo": "https://github.com/Hartwich/schaetzorama.git",
+    "defaultLocalPath": "local-games/schaetzorama",
+    "alternateLocalPaths": [
+      "../schaetzorama"
+    ]
+  },
+  {
+    "id": "word-tiles",
+    "package": "@open-party-lab/game-word-tiles",
+    "repo": "https://github.com/Hartwich/word-tiles.git",
+    "defaultLocalPath": "local-games/word-tiles",
+    "alternateLocalPaths": [
+      "../word-tiles"
+    ]
+  },
+  {
+    "id": "minions-td",
+    "package": "@open-party-lab/game-minions-td",
+    "repo": "https://github.com/Hartwich/minions-td.git",
+    "defaultLocalPath": "local-games/minions-td",
+    "alternateLocalPaths": [
+      "../minions-td"
+    ]
+  },
+  {
+    "id": "chaos-kommando",
+    "package": "@open-party-lab/game-chaos-kommando",
+    "repo": "https://github.com/Hartwich/chaos-kommando.git",
+    "defaultLocalPath": "local-games/chaos-kommando",
+    "alternateLocalPaths": [
+      "../chaos-kommando"
+    ]
+  },
+  {
+    "id": "drift-racer",
+    "package": "@open-party-lab/game-drift-racer",
+    "repo": "https://github.com/Hartwich/drift-racer.git",
+    "defaultLocalPath": "local-games/drift-racer",
+    "alternateLocalPaths": [
+      "../drift-racer"
+    ]
+  },
+  {
+    "id": "arena-survivor",
+    "package": "@open-party-lab/game-arena-survivor",
+    "repo": "https://github.com/Hartwich/arena-survivor.git",
+    "defaultLocalPath": "local-games/arena-survivor",
+    "alternateLocalPaths": [
+      "../arena-survivor"
+    ]
+  },
+  {
     "id": "magic-arena",
     "package": "@open-party-lab/game-magic-arena",
     "repo": "https://github.com/Hartwich/magic-arena.git",
@@ -27,30 +132,12 @@
     ]
   },
   {
-    "id": "pantomime",
-    "package": "@open-party-lab/game-pantomime",
-    "repo": "https://github.com/Hartwich/pantomime.git",
-    "defaultLocalPath": "local-games/pantomime",
-    "alternateLocalPaths": [
-      "../pantomime"
-    ]
-  },
-  {
     "id": "air-hockey",
     "package": "@open-party-lab/game-air-hockey",
     "repo": "https://github.com/Hartwich/air-hockey.git",
     "defaultLocalPath": "local-games/air-hockey",
     "alternateLocalPaths": [
       "../air-hockey"
-    ]
-  },
-  {
-    "id": "buzzwort",
-    "package": "@open-party-lab/game-buzzwort",
-    "repo": "https://github.com/Hartwich/buzzwort.git",
-    "defaultLocalPath": "local-games/buzzwort",
-    "alternateLocalPaths": [
-      "../buzzwort"
     ]
   },
   {
@@ -63,75 +150,12 @@
     ]
   },
   {
-    "id": "schaetzorama",
-    "package": "@open-party-lab/game-schaetzorama",
-    "repo": "https://github.com/Hartwich/schaetzorama.git",
-    "defaultLocalPath": "local-games/schaetzorama",
-    "alternateLocalPaths": [
-      "../schaetzorama"
-    ]
-  },
-  {
     "id": "light-trails",
     "package": "@open-party-lab/game-light-trails",
     "repo": "https://github.com/Hartwich/light-trails.git",
     "defaultLocalPath": "local-games/light-trails",
     "alternateLocalPaths": [
       "../light-trails"
-    ]
-  },
-  {
-    "id": "drift-racer",
-    "package": "@open-party-lab/game-drift-racer",
-    "repo": "https://github.com/Hartwich/drift-racer.git",
-    "defaultLocalPath": "local-games/drift-racer",
-    "alternateLocalPaths": [
-      "../drift-racer"
-    ]
-  },
-  {
-    "id": "word-tiles",
-    "package": "@open-party-lab/game-word-tiles",
-    "repo": "https://github.com/Hartwich/word-tiles.git",
-    "defaultLocalPath": "local-games/word-tiles",
-    "alternateLocalPaths": [
-      "../word-tiles"
-    ]
-  },
-  {
-    "id": "zeichnen-und-erraten",
-    "package": "@open-party-lab/game-zeichnen-und-erraten",
-    "repo": "https://github.com/Hartwich/zeichnen-und-erraten.git",
-    "defaultLocalPath": "local-games/zeichnen-und-erraten",
-    "alternateLocalPaths": [
-      "../zeichnen-und-erraten"
-    ]
-  },
-  {
-    "id": "arena-survivor",
-    "package": "@open-party-lab/game-arena-survivor",
-    "repo": "https://github.com/Hartwich/arena-survivor.git",
-    "defaultLocalPath": "local-games/arena-survivor",
-    "alternateLocalPaths": [
-      "../arena-survivor"
-    ]
-  },
-  {
-    "id": "minions-td",
-    "package": "@open-party-lab/game-minions-td",
-    "repo": "https://github.com/Hartwich/minions-td.git",
-    "defaultLocalPath": "local-games/minions-td",
-    "alternateLocalPaths": [
-      "../minions-td"
-    ]
-  },
-  {
-    "id": "chaos-kommando",
-    "package": "@open-party-lab/game-chaos-kommando",
-    "repo": "https://github.com/Hartwich/chaos-kommando.git",
-    "defaultLocalPath": "local-games/chaos-kommando",
-    "alternateLocalPaths": [
-      "../chaos-kommando"
     ]
   },
   {
@@ -161,22 +185,6 @@
     "alternateLocalPaths": []
   },
   {
-    "id": "card-table",
-    "package": "@open-party-lab/game-card-table",
-    "repo": "https://github.com/Hartwich/card-table.git",
-    "defaultLocalPath": "local-games/card-table",
-    "alternateLocalPaths": [
-      "../card-table"
-    ]
-  },
-  {
-    "id": "blickwinkel",
-    "package": "@open-party-lab/game-blickwinkel",
-    "repo": "https://github.com/Hartwich/blickwinkel.git",
-    "defaultLocalPath": "local-games/blickwinkel",
-    "alternateLocalPaths": []
-  },
-  {
     "id": "dungeon-guild",
     "package": "@open-party-lab/game-dungeon-guild",
     "repo": "https://github.com/Hartwich/dungeon-guild.git",
@@ -190,13 +198,5 @@
     "defaultBranch": "main",
     "defaultLocalPath": "local-games/student-activity",
     "alternateLocalPaths": ["local-games/studenten-activity"]
-  },
-  {
-    "id": "cube-protocol",
-    "package": "@open-party-lab/game-cube-protocol",
-    "repo": "https://github.com/Hartwich/cube-protocol.git",
-    "defaultBranch": "main",
-    "defaultLocalPath": "local-games/cube-protocol",
-    "alternateLocalPaths": []
   }
 ]
