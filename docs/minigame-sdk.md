@@ -63,7 +63,7 @@ Everything here is optional; the defaults suit a simple game.
 | --- | --- |
 | `ownsScreens` | Which lifecycle screens the game renders. Declare `["round_intro", "result"]` once both exist — it documents the contract and is checked during review. |
 | `hostChrome` | Suppress platform chrome on the shared screen: `joinOverlay`, `hud`, `roomCode`, `joinOverlayWhenFinished`. |
-| `controllerChrome` | Suppress phone chrome: `minimal`, `wide`, `bare`, `hideSubtitle`. |
+| `controllerChrome` | Suppress phone chrome: `minimal`, `wide`, `bare`, `hideSubtitle`, `hideScore`. Optional `fullscreenButton`: `{ anchor, size, offsetX, offsetY, floating }` to position/scale the shared fullscreen button (layouts dock it inline by default so it never overlaps settings or controls; games can also override dynamically via `model.fullscreenButton`). |
 | `visual` | Catalog tile appearance: `accent` (`#rrggbb`), `eyebrow`, `icon`, optional `iconPath`. |
 | `audio` | Background music: an instrument `profile` plus `bpm`, `rootMidi`, `masterGain`. Use `trackBySetting` to swap tracks with a lobby setting. |
 | `broadcast` | `hostStateIntervalMs`, `controllerStateIntervalMs`, `supportsHostPatches`, `deferInputBroadcastToTick` (ticking games whose inputs only take effect in `tick`: no extra broadcast per input while playing). `reliableState: true` uses queued, non-volatile state delivery and bypasses interval throttles for games with discrete answers/stage changes, so busy transports do not lose the final confirmation. |

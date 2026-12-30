@@ -2,6 +2,13 @@
 
 Snapshot date: 2026-12-30
 
+Flexible, non-overlapping controller fullscreen button (2026-12-30):
+- **Game contract (`packages/game-core`)**: added `ControllerFullscreenAnchor`, `GameControllerFullscreenButtonOptions` (`anchor`, `size`, `offsetX`, `offsetY`, `floating`), and optional `controllerChrome.fullscreenButton` (plus `model.fullscreenButton` on `ControllerLayoutModel`) without breaking existing manifests.
+- **Unified `FullscreenProvider` & `<FullscreenButton />` (`apps/controller`)**:
+  - Replaced the fixed 52×52 top-right overlay with a single provider (shared `F` hotkey, active/inactive animation, standalone PWA auto-hide, iOS/unsupported `<dialog>`) and reusable inline/floating button (32–56 px clamped; default 38 px inline / 40 px floating; automatic `bottom-right` clearance beside `HostGameMenu`).
+  - Docked inline beside existing actions so it never overlaps settings, timers, or controls: `LobbyPage` top bar (38×38 right beside Host Settings / `⋯`), `ControllerFrame` header (propagating `FullscreenFrameContext` to prevent duplicates), `SecretCardLayout`, `RacingControlsLayout`, `ChaosKommandoLayout`, `DungeonGuildLayout`, `DungeonPartyLayout`, `SocialPartyLayout` (`TurnPanel` + `sp-head`), `DrawingGuessLayout`, and `CardHandLayout`. Tightened `VirtualJoystickLayout` top clearance from `66px` to `54px` for the sleeker 40 px default floating button.
+- Verification: `build:packages`, workspace typechecks (`game-core`, `protocol`, `server`, `host`, `controller`), controller production build, `test:game-catalog`, and `test:connections`.
+
 Per-game performance, 3D Performance Mode, broadcast & reliability pass (all 23 games, 2026-12-30):
 - **3D / Three.js games (`cube-protocol`, `drift-racer`, `air-hockey`, `tap-race`, `magic-arena`, `magic-duell`, `dungeon-guild`)**:
   - Extended the host Performance Mode contract (`data-opl-performance-mode` + `opl:performance-mode-change`, cleaned up on unmount) to all remaining 3D games (`drift-racer`, `air-hockey`, `tap-race`, `magic-arena`, `magic-duell`, `dungeon-guild`): caps DPR (`0.75` vs `1.5`), disables AA/shadows/heavy shaders/blur/torches/dust, and switches `dungeon-guild` decorative loops to on-demand rendering.

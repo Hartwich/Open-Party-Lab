@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import type { SecretCardLayoutModel } from "./models.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 import "./secretCardLayout.css";
 
 function SecretCardTimer({
@@ -45,11 +46,14 @@ export function SecretCardLayout({ model }: { model: SecretCardLayoutModel }) {
           </div>
           {model.subtitle ? <p className="sc-subtitle">{model.subtitle}</p> : null}
         </div>
-        {remaining != null ? (
-          <SecretCardTimer key={preview ? "preview" : "turn"} preview={preview}
-            remaining={remaining} duration={preview ? 4000 : model.timer?.durationMs ?? remaining}
-            paused={Boolean(model.disabled)} />
-        ) : null}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {remaining != null ? (
+            <SecretCardTimer key={preview ? "preview" : "turn"} preview={preview}
+              remaining={remaining} duration={preview ? 4000 : model.timer?.durationMs ?? remaining}
+              paused={Boolean(model.disabled)} />
+          ) : null}
+          <FullscreenButton variant="inline" size={36} />
+        </div>
       </header>
 
       {model.card ? (

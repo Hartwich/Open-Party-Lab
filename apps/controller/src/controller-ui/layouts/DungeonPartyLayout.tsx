@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { getDungeonPartyText } from "../../i18n/dungeonPartyText.js";
 import { useHaptics } from "../../hooks/useHaptics.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 import type { DungeonPartyHandCardModel, DungeonPartyLayoutModel } from "./models.js";
 
 interface Props { model: DungeonPartyLayoutModel }
@@ -104,7 +105,7 @@ export function DungeonPartyLayout({ model }: Props) {
       @media(max-width:380px){.dp-phone{padding:10px}.dp-phone-card{flex-basis:112px;width:112px;height:158px}.dp-phone h2{font-size:23px}}
       @media(prefers-reduced-motion:reduce){.dp-phone-card,.dp-phone-verdict,.dp-phone-reward{animation:none!important;transition:none!important}}
     `}</style>
-    <header className="dp-phone-head"><div><small>{text.noTimer}</small><h2>{model.title}</h2></div>{model.statusLabel ? <span className="dp-stage">{model.statusLabel}</span> : null}</header>
+    <header className="dp-phone-head"><div><small>{text.noTimer}</small><h2>{model.title}</h2></div><div style={{ display: "flex", alignItems: "center", gap: 8 }}>{model.statusLabel ? <span className="dp-stage">{model.statusLabel}</span> : null}<FullscreenButton variant="inline" size={34} /></div></header>
     <p className="dp-phone-copy">{model.subtitle}<br />{model.helperText}</p>
     <section className="dp-phone-stats">{model.stats.map((stat) => <div className="dp-phone-stat" key={stat.label}><span>{stat.label}</span><b>{stat.value}</b></div>)}</section>
     {model.roomRule ? <aside className="dp-phone-rule"><i aria-hidden="true">{model.roomRule.symbol}</i><div><b>{model.roomRule.name}</b><span>{model.roomRule.description}</span></div></aside> : null}

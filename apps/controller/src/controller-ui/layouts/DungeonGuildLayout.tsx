@@ -3,6 +3,7 @@ import { getDungeonGuildText } from "../../i18n/dungeonGuildText.js";
 import "./DungeonGuildLayout.css";
 import { useHaptics } from "../../hooks/useHaptics.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 import type { DungeonGuildCardModel, DungeonGuildLayoutModel } from "./models.js";
 
 interface Props { model: DungeonGuildLayoutModel }
@@ -148,7 +149,10 @@ export function DungeonGuildLayout({ model }: Props) {
   return <main className="dg-phone" key={model.resetKey}>
     <header className="dg-phone-head">
       <div className="dg-phone-brand"><span className="dg-phone-brand-mark" aria-hidden="true">✦</span><div><span className="dg-phone-kicker">{text.home} · {stageNames[model.stage] ?? model.stage}</span><h1>{model.playerName}</h1></div></div>
-      <span className="dg-phone-stage">{model.activePlayerName === model.playerName ? (text.yourTurn) : (text.turn) + (model.activePlayerName ?? "—")}</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span className="dg-phone-stage">{model.activePlayerName === model.playerName ? (text.yourTurn) : (text.turn) + (model.activePlayerName ?? "—")}</span>
+        <FullscreenButton variant="inline" size={34} />
+      </div>
     </header>
     <section className="dg-phone-vitals" aria-label={text.characterStats}>
       <div className="dg-phone-vital"><span className="dg-phone-vital-icon">✧</span><div><span>{text.level}</span><strong>{model.ownLevel}<small>/10</small></strong></div></div>

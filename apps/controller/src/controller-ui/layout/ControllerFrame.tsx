@@ -1,4 +1,5 @@
 import type { PropsWithChildren, ReactNode } from "react";
+import { FullscreenButton, FullscreenFrameContext } from "../common/FullscreenButton.js";
 
 interface ControllerFrameProps extends PropsWithChildren {
   title: string;
@@ -9,6 +10,8 @@ interface ControllerFrameProps extends PropsWithChildren {
 }
 
 export function ControllerFrame({ title, subtitle, footer, wide = false, bare = false, children }: ControllerFrameProps) {
+  const hasHeader = Boolean(title || subtitle);
+
   return (
     <main
       style={{
@@ -26,14 +29,19 @@ export function ControllerFrame({ title, subtitle, footer, wide = false, bare = 
         backdropFilter: bare ? "none" : "blur(10px)"
       }}
     >
-      {title || subtitle ? (
-        <header>
-          {title ? <h1 style={{ margin: 0, fontSize: "clamp(1.75rem, 4vw, 2.5rem)" }}>{title}</h1> : null}
-          {subtitle ? <p style={{ margin: "6px 0 0", color: "var(--text-muted)" }}>{subtitle}</p> : null}
+      {hasHeader ? (
+        <header style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            {title ? <h1 style={{ margin: 0, fontSize: "clamp(1.75rem, 4vw, 2.5rem)" }}>{title}</h1> : null}
+            {subtitle ? <p style={{ margin: "6px 0 0", color: "var(--text-muted)" }}>{subtitle}</p> : null}
+          </div>
+          <FullscreenButton variant="inline" size={38} ignoreFrameContext />
         </header>
       ) : null}
-      <section>{children}</section>
-      {footer ? <footer>{footer}</footer> : null}
+      <FullscreenFrameContext.Provider value={hasHeader}>
+        <section>{children}</section>
+        {footer ? <footer>{footer}</footer> : null}
+      </FullscreenFrameContext.Provider>
     </main>
   );
 }

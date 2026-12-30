@@ -8,6 +8,7 @@ import {
   loadControllerGame
 } from "../controller-ui/games/registry.js";
 import { ReadyPanel } from "../controller-ui/common/ReadyPanel.js";
+import { useSetGameFullscreenPlacement } from "../controller-ui/common/FullscreenButton.js";
 import { ControllerFrame } from "../controller-ui/layout/ControllerFrame.js";
 import { ControllerLayoutRenderer } from "../controller-ui/layouts/ControllerLayoutRenderer.js";
 import type { ControllerLayoutModel, ReadyLayoutModel } from "../controller-ui/layouts/models.js";
@@ -141,6 +142,7 @@ export function ControllerPage({ state, onLeaveRoom, onInput, onSetReady }: Cont
     };
   }, []);
 
+  const setGameFullscreenPlacement = useSetGameFullscreenPlacement();
   const layoutResult = useMemo(() => {
     if (!state.player || !state.room || !gameId || !gameRegistration) {
       return null;
@@ -158,6 +160,19 @@ export function ControllerPage({ state, onLeaveRoom, onInput, onSetReady }: Cont
       buildMs: performance.now() - buildStart
     };
   }, [gameId, gameRegistration, onInput, onSetReady, state]);
+
+  const effectiveFullscreenPlacement =
+    layoutResult?.model.fullscreenButton ?? selectedGame?.controllerChrome?.fullscreenButton;
+
+  useEffect(() => {
+    setGameFullscreenPlacement(effectiveFullscreenPlacement);
+  }, [setGameFullscreenPlacement, effectiveFullscreenPlacement]);
+
+  useEffect(() => {
+    return () => {
+      setGameFullscreenPlacement(undefined);
+    };
+  }, [setGameFullscreenPlacement]);
 
   if (!state.player || !state.room || !gameId || !gameRegistration || !layoutResult) {
     if (knownGameLoading) {

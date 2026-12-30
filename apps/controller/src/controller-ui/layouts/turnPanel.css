@@ -23,8 +23,8 @@
 .turn-panel header,.turn-panel header span,.turn-track,.turn-track span,.turn-role,.turn-actor,.turn-result,.turn-rank,.turn-panel button,.turn-draw button {
   display: flex; align-items: center; gap: 8px;
 }
-.turn-panel header { padding-right: 50px; min-height: 34px; font-size: 15px; gap: 16px; }
-.turn-panel header span:last-child { margin-left: auto; }
+.turn-panel header { min-height: 34px; font-size: 15px; gap: 10px; }
+.turn-panel header span:last-of-type { margin-left: auto; }
 .turn-track { flex-wrap: wrap; justify-content: space-between; min-height: 54px; color: var(--sea); }
 .turn-track b { font-size: clamp(17px, 5vw, 22px); }
 .turn-track > div { width: 100%; display: flex; gap: 6px; }

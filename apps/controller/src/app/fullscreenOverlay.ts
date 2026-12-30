@@ -1,12 +1,12 @@
 import { getControllerText, readStoredControllerLanguage } from "../i18n/controllerText.js";
 
-type FullscreenDocument = Document & {
+export type FullscreenDocument = Document & {
   webkitFullscreenEnabled?: boolean;
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => Promise<void> | void;
 };
 
-type FullscreenElement = HTMLElement & {
+export type FullscreenElement = HTMLElement & {
   webkitRequestFullscreen?: () => Promise<void> | void;
 };
 
@@ -30,22 +30,32 @@ const trappedPointerEvents = [
   "wheel"
 ] as const;
 
-function isFullscreenActive(targetDocument: FullscreenDocument): boolean {
+export function isFullscreenActive(targetDocument: FullscreenDocument = document as FullscreenDocument): boolean {
   return Boolean(targetDocument.fullscreenElement ?? targetDocument.webkitFullscreenElement);
 }
 
-function supportsFullscreen(targetDocument: FullscreenDocument): boolean {
+export function supportsFullscreen(targetDocument: FullscreenDocument = document as FullscreenDocument): boolean {
   const rootElement = targetDocument.documentElement as FullscreenElement;
   return (typeof rootElement.requestFullscreen === "function" && targetDocument.fullscreenEnabled !== false)
     || (typeof rootElement.webkitRequestFullscreen === "function" && targetDocument.webkitFullscreenEnabled !== false);
 }
 
-function isAppleMobile(): boolean {
+export function isAppleMobile(): boolean {
   return /iPhone|iPad|iPod/.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
-async function enterFullscreen(targetDocument: FullscreenDocument): Promise<void> {
+export function isStandaloneDisplayMode(
+  standaloneMatches: boolean,
+  fullscreenMatches: boolean,
+  targetDocument: FullscreenDocument = document as FullscreenDocument
+): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true
+    || standaloneMatches
+    || (fullscreenMatches && !isFullscreenActive(targetDocument));
+}
+
+export async function enterFullscreen(targetDocument: FullscreenDocument = document as FullscreenDocument): Promise<void> {
   const rootElement = targetDocument.documentElement as FullscreenElement;
 
   if (typeof rootElement.requestFullscreen === "function" && targetDocument.fullscreenEnabled !== false) {
@@ -60,7 +70,7 @@ async function enterFullscreen(targetDocument: FullscreenDocument): Promise<void
   throw new Error("Fullscreen is unavailable");
 }
 
-async function exitFullscreen(targetDocument: FullscreenDocument): Promise<void> {
+export async function exitFullscreen(targetDocument: FullscreenDocument = document as FullscreenDocument): Promise<void> {
   if (typeof targetDocument.exitFullscreen === "function") {
     await targetDocument.exitFullscreen();
     return;

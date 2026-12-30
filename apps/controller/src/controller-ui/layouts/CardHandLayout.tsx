@@ -4,6 +4,7 @@ import { useHaptics } from "../../hooks/useHaptics.js";
 import { useOrientationHint } from "../../hooks/useOrientationHint.js";
 import { MatchingSymbolIcon, PlayingCard } from "./cardArt.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 import type { CardHandLayoutModel } from "./models.js";
 import type { CardTableActionState, CardTableHandCardState } from "@open-party-lab/protocol";
 import { SymboljagdLayout } from "./SymboljagdLayout.js";
@@ -187,11 +188,14 @@ function StandardCardHandLayout({ model }: CardHandLayoutProps) {
         borderRadius: 16
       }}
     >
-      <div style={{ display: "grid", gap: 2, padding: "2px 6px", fontSize: "0.82rem" }} aria-live="polite">
-        <span style={{ color: "var(--muted)" }}>
-          {model.subtitle}{model.conditionLabel ? ` · ${model.conditionLabel}` : ""}
-        </span>
-        {model.privateNote ? <strong style={{ color: "var(--ink)" }}>{model.privateNote}</strong> : null}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "2px 6px", fontSize: "0.82rem" }} aria-live="polite">
+        <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
+          <span style={{ color: "var(--muted)" }}>
+            {model.subtitle}{model.conditionLabel ? ` · ${model.conditionLabel}` : ""}
+          </span>
+          {model.privateNote ? <strong style={{ color: "var(--ink)" }}>{model.privateNote}</strong> : null}
+        </div>
+        <FullscreenButton variant="inline" size={34} />
       </div>
       <section style={{ display: "grid", gap: 8, minHeight: 0 }}>
         <div

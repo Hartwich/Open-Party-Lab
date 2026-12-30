@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { getChaosKommandoText } from "../../i18n/chaosKommandoText.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 import type { ChaosKommandoLayoutModel } from "./models.js";
 
 interface StickVector {
@@ -438,6 +439,7 @@ export function ChaosKommandoLayout({ model }: { model: ChaosKommandoLayoutModel
             </span>
           ))}
           <span style={statChipStyle("var(--muted)")}>{model.windLabel}</span>
+          <FullscreenButton variant="inline" size={32} />
         </div>
       </div>
 

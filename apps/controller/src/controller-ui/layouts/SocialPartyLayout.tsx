@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { getPartyLayoutText, type PartyLayoutText } from "../../i18n/partyLayoutText.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 import { TurnIcon } from "./TurnIcon.js";
 import "./turnPanel.css";
 import type { SocialPartyLayoutModel } from "./models.js";
@@ -103,6 +104,7 @@ function TurnPanel({ model }: Props) {
       {panel.team && <b>{panel.team}</b>}
       {model.score !== undefined && <span aria-label={`${model.score} ${text.points}`}><TurnIcon name="trophy" size={18} />{model.score}</span>}
       {panel.counter && <span aria-label={`${panel.counter} ${panel.counterLabel}`}><TurnIcon name={model.privateTextList ? "people" : "cards"} size={18} />{panel.counter}</span>}
+      <FullscreenButton variant="inline" size={34} style={{ marginLeft: panel.counter || model.score !== undefined ? 0 : "auto" }} />
     </header>
     {step !== undefined && <div className="turn-track">
       <div aria-hidden="true">{panel.disciplines.map((name, i) => <i key={name} data-active={i <= step} />)}</div>
@@ -315,7 +317,7 @@ function SocialPartyContent({ model }: Props) {
     `}</style>
     {model.title && <>
       <style>{`.social-party.has-context{align-content:start;gap:16px}.sp-context,.sp-secret,.sp-auto{width:100%;max-width:480px;box-sizing:border-box}.sp-context h1{font:700 clamp(34px,9vw,48px)/1.05 Georgia,serif;margin:6px 0 14px}.sp-context .sp-helper{font-size:16px}.sp-context .sp-head{font:750 13px system-ui,sans-serif}.sp-secret{border:1px solid #c7b7cc;background:#fffaf1;border-radius:6px;padding:22px 18px;min-height:112px;color:var(--plum);display:grid;gap:8px;text-align:center;cursor:pointer;animation:sp-rise .4s both}.sp-secret span{font:700 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#79647e}.sp-secret strong{font:700 clamp(25px,6vw,36px)/1.1 Georgia,serif;overflow-wrap:anywhere}.sp-secret small{font:12px system-ui,sans-serif;color:#79647e}.sp-auto{display:flex;align-items:center;gap:12px;font:650 15px system-ui,sans-serif;min-height:48px}.sp-auto input{width:24px;height:24px;accent-color:#6d587a}.social-party.has-context>.sp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.has-context .sp-results .sp-choice{flex-direction:column;text-align:center;gap:8px;padding:14px 8px;overflow-wrap:anywhere}.has-context .sp-results .sp-choice-avatar{width:64px;height:64px}.has-context>section:has(.sp-status-mark){text-align:center}.has-context>.sp-actions .sp-photo.is-avatar{aspect-ratio:1;max-width:min(220px,30dvh)}.has-context>.sp-ready{width:100%;max-width:480px}.has-context .sp-choice:focus-visible,.sp-secret:focus-visible{outline:3px solid #6d587a;outline-offset:3px}@media(max-height:650px){.social-party.has-context{padding-top:58px;gap:12px}.sp-context h1{font-size:32px;margin-bottom:10px}.sp-secret{min-height:92px;padding:16px}}`}</style>
-      <header className="sp-context"><div className="sp-head"><span className="sp-kicker">{model.title}</span>{model.score !== undefined && <span>{model.score} {text.points}</span>}</div><h1>{model.statusLabel ?? model.title}</h1>{model.helperText && <p className="sp-helper" role="status">{model.helperText}</p>}</header>
+      <header className="sp-context"><div className="sp-head"><span className="sp-kicker">{model.title}</span><div style={{ display: "flex", alignItems: "center", gap: 8 }}>{model.score !== undefined && <span>{model.score} {text.points}</span>}<FullscreenButton variant="inline" size={34} /></div></div><h1>{model.statusLabel ?? model.title}</h1>{model.helperText && <p className="sp-helper" role="status">{model.helperText}</p>}</header>
       {model.secret && <button className="sp-secret" type="button" aria-expanded={showSecret} onClick={() => setShowSecret((value) => !value)}><span>{model.secret.label}</span><strong>{showSecret ? model.secret.term : text.reveal}</strong><small>{showSecret ? (text.hide) : (text.secret)}</small></button>}
     </>}
     {model.privateTextList ? <PrivateTextList key={model.resetKey} model={model.privateTextList} text={text} /> : null}

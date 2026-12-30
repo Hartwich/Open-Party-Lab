@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { getPartyLayoutText } from "../../i18n/partyLayoutText.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 import { TurnIcon } from "./TurnIcon.js";
 import "./turnPanel.css";
 import { contrastInk } from "../common/contrastInk.js";
@@ -440,11 +441,18 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
     </form>
   );
 
+  const wordRow = (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+      <div style={{ ...wordStyle, flex: 1, minWidth: 0 }}>{word}</div>
+      <FullscreenButton variant="inline" size={34} />
+    </div>
+  );
+
   const portraitToolbar = (
     <div style={{ display: "grid", gap: 5, minHeight: 0, alignContent: "start", overflow: "hidden" }}>
       {model.winnerName ? <div style={{ color: "var(--sage)", fontWeight: 700, lineHeight: 1.1 }}>{text.winner}: {model.winnerName}</div> : null}
       {model.ready ? <ReadyPanel ready={model.ready} /> : null}
-      <div style={wordStyle}>{word}</div>
+      {wordRow}
       {palette}
     </div>
   );
@@ -455,6 +463,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
       <header>
         <b className={(model.secretWord?.length ?? 0) > 22 ? "long-word" : undefined}>{model.secretWord}</b>
         {model.turnDeadline && <TurnTimer deadline={model.turnDeadline} getServerTime={model.getServerTime} />}
+        <FullscreenButton variant="inline" size={34} />
       </header>
       <div ref={sheetRef} className="turn-sheet">{canvas}</div>
       <div className="turn-palette">{palette}</div>
@@ -497,7 +506,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
             <aside style={{ display: "flex", minWidth: 0, minHeight: 0, flexDirection: "column", justifyContent: "space-between", gap: 10, overflow: "hidden" }}>
               {model.winnerName ? <div style={{ color: "var(--sage)", fontWeight: 700, lineHeight: 1.1 }}>{text.winner}: {model.winnerName}</div> : null}
               {model.ready ? <ReadyPanel ready={model.ready} /> : null}
-              <div style={wordStyle}>{word}</div>
+              {wordRow}
               {palette}
               <div style={{ display: "grid", gap: 5 }}>{clearButton}</div>
               {guesses}
@@ -515,7 +524,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
         <div style={{ gridColumn: "1 / -1", display: "flex", minHeight: 0, flexDirection: "column", justifyContent: "flex-start", paddingTop: isLandscape ? "8dvh" : "18dvh", gap: 12, overflow: "hidden" }}>
           {model.winnerName ? <div style={{ color: "var(--sage)", fontWeight: 700, lineHeight: 1.1 }}>{text.winner}: {model.winnerName}</div> : null}
           {model.ready ? <ReadyPanel ready={model.ready} /> : null}
-          <div style={wordStyle}>{word}</div>
+          {wordRow}
           {model.turnActions ? turnControls : guessForm}
           {guesses}
         </div>

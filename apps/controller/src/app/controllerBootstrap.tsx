@@ -3,6 +3,7 @@ import { hasHostControl } from "@open-party-lab/protocol";
 import { ControllerPage } from "../pages/ControllerPage.js";
 import { HostGameMenu } from "../controller-ui/common/HostGameMenu.js";
 import { HostHandoverBanner } from "../controller-ui/common/HostHandoverBanner.js";
+import { FullscreenProvider } from "../controller-ui/common/FullscreenButton.js";
 import { JoinPage } from "../pages/JoinPage.js";
 import { LobbyPage } from "../pages/LobbyPage.js";
 import { NotFoundPage } from "../pages/NotFoundPage.js";
@@ -11,7 +12,6 @@ import { SafeAreaLayout } from "../controller-ui/layout/SafeAreaLayout.js";
 import { useWakeHint } from "../hooks/useWakeHint.js";
 import { mountControllerDebugOverlay } from "./debugOverlay.js";
 import { readPrefilledRoomCode } from "./deviceSession.js";
-import { mountControllerFullscreenOverlay } from "./fullscreenOverlay.js";
 import { ControllerSocketClient, type ControllerAppState } from "./controllerSocketClient.js";
 import { getProfileText } from "../i18n/profileText.js";
 import { loadControllerGame } from "../controller-ui/games/registry.js";
@@ -92,14 +92,13 @@ export function ControllerApp() {
     return mountControllerDebugOverlay(controllerClient);
   }, []);
 
-  useEffect(() => {
-    return mountControllerFullscreenOverlay();
-  }, []);
-
   const page = resolvePage(state);
-  const connectionText = getProfileText(state.room?.language ?? state.preferredLanguage);
+  const language = state.room?.language ?? state.preferredLanguage;
+  const connectionText = getProfileText(language);
+  const showHostGameMenu = page === "controller" && Boolean(state.room && hasHostControl(state.room.hostControl, state.player?.id));
 
   return (
+    <FullscreenProvider language={language} hasHostMenu={showHostGameMenu}>
     <SafeAreaLayout>
       {state.room && ((showDisconnectUi && !state.connected) || !state.room.hostConnected) && (
         <div className="connection-banner" role="status" aria-live="polite" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
@@ -201,5 +200,6 @@ export function ControllerApp() {
       />
       </fieldset>
     </SafeAreaLayout>
+    </FullscreenProvider>
   );
 }

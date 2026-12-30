@@ -982,7 +982,9 @@ export interface DungeonGuildLayoutModel {
   onSellCards: (cardIds: string[]) => void;
 }
 
-export type ControllerLayoutModel =
+import type { GameControllerFullscreenButtonOptions } from "@open-party-lab/game-core";
+
+export type ControllerLayoutModel = (
   | SingleButtonLayoutModel
   | ChoiceLayoutModel
   | SecretCardLayoutModel
@@ -1004,6 +1006,10 @@ export type ControllerLayoutModel =
   | CardHandLayoutModel
   | DungeonPartyLayoutModel
   | DungeonGuildLayoutModel
-  | SocialPartyLayoutModel;
+  | SocialPartyLayoutModel
+) & {
+  /** Optional per-state placement/size override for the shared fullscreen button. */
+  fullscreenButton?: GameControllerFullscreenButtonOptions;
+};
 
 // TODO: Fuer spaetere Minispiele hier weitere Layout-Modelle wie Choice und Swipe ergaenzen.

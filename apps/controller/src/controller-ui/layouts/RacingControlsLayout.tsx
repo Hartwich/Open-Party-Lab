@@ -6,6 +6,7 @@ import type {
   RacingTelemetryModel
 } from "./models.js";
 import { getControllerText, type ControllerText } from "../../i18n/controllerText.js";
+import { FullscreenButton } from "../common/FullscreenButton.js";
 
 interface RacingControlsLayoutProps {
   model: RacingControlsLayoutModel;
@@ -942,7 +943,7 @@ function KartControlsLayout({ model, text, accentColor }: KartControlsLayoutProp
         WebkitUserSelect: "none"
       }}
     >
-      {/* Top Telemetry & Auto-Gas Bar (right padding clears floating fullscreen icon) */}
+      {/* Top Telemetry & Auto-Gas Bar */}
       <div
         style={{
           display: "flex",
@@ -950,7 +951,7 @@ function KartControlsLayout({ model, text, accentColor }: KartControlsLayoutProp
           justifyContent: "space-between",
           flexWrap: "wrap",
           gap: 8,
-          padding: "6px 64px 6px 10px",
+          padding: "6px 8px 6px 10px",
           borderRadius: 14,
           background: "color-mix(in srgb, var(--surface) 88%, transparent)",
           border: "1px solid var(--line)"
@@ -1014,26 +1015,29 @@ function KartControlsLayout({ model, text, accentColor }: KartControlsLayoutProp
           ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAutoGas((prev) => !prev)}
-          aria-pressed={autoGas}
-          style={{
-            padding: "5px 11px",
-            borderRadius: 999,
-            border: `1px solid ${autoGas ? "var(--sage)" : "var(--line-strong)"}`,
-            background: autoGas
-              ? "color-mix(in srgb, var(--sage) 22%, var(--surface))"
-              : "var(--surface-raised)",
-            color: "var(--ink)",
-            fontWeight: 850,
-            fontSize: "0.74rem",
-            letterSpacing: "0.05em",
-            cursor: "pointer"
-          }}
-        >
-          {text.autoGas}: {autoGas ? "ON" : "OFF"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "0 0 auto" }}>
+          <button
+            type="button"
+            onClick={() => setAutoGas((prev) => !prev)}
+            aria-pressed={autoGas}
+            style={{
+              padding: "5px 11px",
+              borderRadius: 999,
+              border: `1px solid ${autoGas ? "var(--sage)" : "var(--line-strong)"}`,
+              background: autoGas
+                ? "color-mix(in srgb, var(--sage) 22%, var(--surface))"
+                : "var(--surface-raised)",
+              color: "var(--ink)",
+              fontWeight: 850,
+              fontSize: "0.74rem",
+              letterSpacing: "0.05em",
+              cursor: "pointer"
+            }}
+          >
+            {text.autoGas}: {autoGas ? "ON" : "OFF"}
+          </button>
+          <FullscreenButton variant="inline" size={34} />
+        </div>
       </div>
 
       {/* Main Split Controls */}

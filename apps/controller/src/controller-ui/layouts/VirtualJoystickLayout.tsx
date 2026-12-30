@@ -483,7 +483,7 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
               justifyContent: "space-between",
               alignItems: "flex-end",
               height: "100%",
-              paddingTop: "66px", // Clear the fixed 52x52 top-right fullscreen button
+              paddingTop: "54px", // Clear the default 40x40 top-right floating fullscreen button
               paddingBottom: "10px",
               boxSizing: "border-box",
               gap: 12

@@ -14,6 +14,7 @@ import {
   HostRoomSheet,
   HostTakeoverFooter
 } from "../controller-ui/common/HostControlPanel.js";
+import { FullscreenButton } from "../controller-ui/common/FullscreenButton.js";
 import { LobbySetupControls } from "../controller-ui/common/LobbySetupControls.js";
 import { PlayerProfileEditor } from "../controller-ui/common/PlayerProfileEditor.js";
 import { getControllerText } from "../i18n/controllerText.js";
@@ -520,6 +521,7 @@ export function LobbyPage({
               <span className="lobby-profile-pill-name">{currentPlayer.name}</span>
             </button>
           ) : null}
+          <FullscreenButton variant="inline" size={38} className="lobby-icon-btn" />
           <button
             type="button"
             className="lobby-icon-btn"

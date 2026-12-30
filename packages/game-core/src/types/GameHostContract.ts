@@ -51,6 +51,29 @@ export function resolveHostChrome(
  * Layouts that fill the screen — gamepads, joysticks, drawing boards — used to
  * be listed by id inside the controller page. A game now states what it needs.
  */
+/** Corner or edge anchor when a game chooses a floating fullscreen button. */
+export type ControllerFullscreenAnchor =
+  | "top-right"
+  | "top-left"
+  | "top-center"
+  | "bottom-right"
+  | "bottom-left"
+  | "bottom-center";
+
+/** Per-game placement and sizing for the shared controller fullscreen button. */
+export interface GameControllerFullscreenButtonOptions {
+  /** Edge/corner anchor when floating (setting this opts into floating mode). */
+  anchor?: ControllerFullscreenAnchor;
+  /** Button diameter in CSS pixels (clamped to 32..56). */
+  size?: number;
+  /** Horizontal offset from the anchored edge in CSS pixels. */
+  offsetX?: number;
+  /** Vertical offset from the anchored edge in CSS pixels. */
+  offsetY?: number;
+  /** Force floating mode even when the layout provides an inline slot. */
+  floating?: boolean;
+}
+
 export interface GameControllerChromeOptions {
   /** Hide title, phase, score and sign-out; the layout owns the screen. */
   minimal?: boolean;
@@ -62,9 +85,11 @@ export interface GameControllerChromeOptions {
   hideSubtitle?: boolean;
   /** Keep scores exclusive to the shared host screen. */
   hideScore?: boolean;
+  /** Optional placement/size override for the shared controller fullscreen button. */
+  fullscreenButton?: GameControllerFullscreenButtonOptions;
 }
 
-export const defaultControllerChrome: Required<GameControllerChromeOptions> = {
+export const defaultControllerChrome: Required<Omit<GameControllerChromeOptions, "fullscreenButton">> = {
   minimal: false,
   wide: false,
   bare: false,
@@ -72,10 +97,14 @@ export const defaultControllerChrome: Required<GameControllerChromeOptions> = {
   hideScore: false
 };
 
+export type ResolvedControllerChrome = Required<Omit<GameControllerChromeOptions, "fullscreenButton">> & {
+  fullscreenButton?: GameControllerFullscreenButtonOptions;
+};
+
 /** Resolves a game's phone chrome against the platform defaults. */
 export function resolveControllerChrome(
   options: GameControllerChromeOptions | undefined
-): Required<GameControllerChromeOptions> {
+): ResolvedControllerChrome {
   return { ...defaultControllerChrome, ...options };
 }
 
