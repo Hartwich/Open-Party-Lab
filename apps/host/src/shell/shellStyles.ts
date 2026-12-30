@@ -522,6 +522,170 @@ const css = `
   color: var(--muted);
 }
 
+.opl-qr-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.opl-qr-tab {
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
+  color: var(--muted);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.opl-qr-tab[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.opl-wifi-meta {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  word-break: break-word;
+  color: var(--ink-soft);
+}
+
+.opl-wifi-meta code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  user-select: all;
+}
+
+.opl-wifi-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
+  color: var(--ink);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.opl-wifi-expand:hover {
+  background: var(--paper-deep);
+  border-color: var(--line-strong);
+}
+
+.opl-wifi-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--ink) 48%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.opl-wifi-modal[hidden] { display: none; }
+
+.opl-wifi-modal-card {
+  width: min(860px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 24px 28px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-modal);
+}
+
+.opl-wifi-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.opl-wifi-modal-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+}
+
+.opl-wifi-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 24px;
+}
+
+.opl-wifi-modal-col {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.opl-wifi-modal-step {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+.opl-qr-large {
+  width: min(280px, 60vw);
+  height: min(280px, 60vw);
+  padding: 10px;
+  border-radius: 14px;
+}
+
+.opl-wifi-modal-info {
+  margin: 0;
+  font-size: 16px;
+  word-break: break-word;
+}
+
+.opl-wifi-modal-info code {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface);
+  user-select: all;
+}
+
+.opl-wifi-modal-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: 6px;
+  color: var(--accent);
+}
+
+.opl-wifi-modal-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  word-break: break-word;
+}
+
 .opl-rail-label {
   display: flex;
   align-items: center;

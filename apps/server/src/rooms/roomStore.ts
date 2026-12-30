@@ -1,5 +1,5 @@
 import type { ScoreEntry, SupportedLanguage } from "@open-party-lab/game-core";
-import type { PlayerSetupValue, PublicGamePhase } from "@open-party-lab/protocol";
+import type { HostPreferencesSnapshot, PlayerSetupValue, PublicGamePhase } from "@open-party-lab/protocol";
 import type { ThemeName } from "@open-party-lab/ui-kit";
 import { MemoryStore } from "../persistence/memoryStore.js";
 
@@ -10,6 +10,8 @@ export interface PlayerRecord {
   deviceId: string;
   name: string;
   avatar?: string | null;
+  avatarVersion?: string | null;
+  avatarBytes?: Buffer | null;
   color: string;
   selectedCharacterId: string | null;
   setupSelectionsByGameId: Record<string, Record<string, PlayerSetupValue>>;
@@ -79,6 +81,7 @@ export interface RoomRecord {
   hostName: string;
   hostSocketIds: Set<string>;
   hostControl: HostControlRecord;
+  hostPreferences: HostPreferencesSnapshot;
   clock: RoomClock;
   selectedGameId: string | null;
   gameSettingsByGameId: Record<string, Record<string, unknown>>;

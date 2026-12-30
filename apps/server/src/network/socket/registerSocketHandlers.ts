@@ -310,11 +310,72 @@ export function registerSocketHandlers({
     return startReadyLockedRound(room);
   }
 
+  const disconnectBroadcastTimers = new Map<string, NodeJS.Timeout>();
+  const disconnectKey = (roomCode: string, role: "host" | "controller", identity: string) =>
+    `${roomCode}:${role}:${identity}`;
+  const cancelPendingDisconnectBroadcast = (key: string): boolean => {
+    const timer = disconnectBroadcastTimers.get(key);
+    if (!timer) {
+      return false;
+    }
+    clearTimeout(timer);
+    disconnectBroadcastTimers.delete(key);
+    return true;
+  };
+  const scheduleDisconnectBroadcast = (roomCode: string, key: string): void => {
+    cancelPendingDisconnectBroadcast(key);
+    const timer = setTimeout(() => {
+      disconnectBroadcastTimers.delete(key);
+      const currentRoom = roomManager.getRoom(roomCode);
+      if (currentRoom) {
+        stateBroadcaster.broadcastRoomState(currentRoom);
+      }
+    }, 400);
+    timer.unref();
+    disconnectBroadcastTimers.set(key, timer);
+  };
+
   io.on("connection", (socket) => {
     // Every client event goes through this instead of socket.on: it normalises
     // the arguments a well-behaved client would have sent and keeps a fault in
     // one handler from ending the process for every room on the server.
     const on = createGuardedOn(socket);
+
+    if (socket.recovered && socket.data.roomCode) {
+      const recoveredRoom = roomManager.getRoom(socket.data.roomCode);
+      if (recoveredRoom && socket.data.role === "host") {
+        const wasPending = cancelPendingDisconnectBroadcast(
+          disconnectKey(recoveredRoom.code, "host", socket.id)
+        );
+        roomManager.attachHostSocket(recoveredRoom, socket.id, recoveredRoom.hostName);
+        stateBroadcaster.sendRoomState(socket, recoveredRoom);
+        if (recoveredRoom.currentRound) {
+          stateBroadcaster.broadcastGameState(recoveredRoom, { forceFullHostState: true, reliable: true });
+        }
+        if (!wasPending) {
+          stateBroadcaster.broadcastRoomState(recoveredRoom);
+        }
+      } else if (recoveredRoom && socket.data.role === "controller" && socket.data.playerId) {
+        const wasPending = cancelPendingDisconnectBroadcast(
+          disconnectKey(recoveredRoom.code, "controller", socket.data.playerId)
+        );
+        const recoveredPlayer = playerManager.markPlayerRecovered(
+          recoveredRoom,
+          socket.data.playerId,
+          socket.id
+        );
+        if (recoveredPlayer) {
+          roomManager.touch(recoveredRoom);
+          stateBroadcaster.sendRoomState(socket, recoveredRoom);
+          if (recoveredRoom.currentRound) {
+            stateBroadcaster.sendControllerGameState(socket, recoveredRoom);
+          }
+          if (!wasPending) {
+            stateBroadcaster.broadcastRoomState(recoveredRoom);
+          }
+        }
+      }
+    }
 
     socket.use((_event, next) => {
       const roomCode = socket.data.roomCode;
@@ -359,6 +420,7 @@ export function registerSocketHandlers({
       }
 
       leavePreviousIdentity(socket, "host", room.code);
+      cancelPendingDisconnectBroadcast(disconnectKey(room.code, "host", socket.id));
       roomManager.attachHostSocket(room, socket.id, hostName);
 
       socket.data.role = "host";
@@ -486,6 +548,15 @@ export function registerSocketHandlers({
       const result = playerManager.joinPlayer(room, payload, socket.id);
       const player = result.player;
       replacePreviousControllers(room, player.id, socket);
+      cancelPendingDisconnectBroadcast(disconnectKey(room.code, "controller", player.id));
+      if (
+        room.hostPreferences.autoHostFirstPlayer &&
+        room.hostControl.holderPlayerId === null &&
+        room.players.size === 1
+      ) {
+        room.hostControl.holderPlayerId = player.id;
+        room.hostControl.pendingRequest = null;
+      }
       roomManager.touch(room);
 
       socket.data.role = "controller";
@@ -497,7 +568,7 @@ export function registerSocketHandlers({
         ok: true,
         data: {
           room: stateBroadcaster.createRoomSnapshot(room),
-          player: playerManager.toSnapshot(player),
+          player: playerManager.toSnapshot(player, room.code),
           reconnectToken: player.reconnectToken
         }
       });
@@ -547,6 +618,15 @@ export function registerSocketHandlers({
       }
 
       replacePreviousControllers(room, player.id, socket);
+      cancelPendingDisconnectBroadcast(disconnectKey(room.code, "controller", player.id));
+      if (
+        room.hostPreferences.autoHostFirstPlayer &&
+        room.hostControl.holderPlayerId === null &&
+        room.players.size === 1
+      ) {
+        room.hostControl.holderPlayerId = player.id;
+        room.hostControl.pendingRequest = null;
+      }
       roomManager.touch(room);
 
       socket.data.role = "controller";
@@ -555,7 +635,7 @@ export function registerSocketHandlers({
       socket.join(room.code);
 
       const roomSnapshot = stateBroadcaster.createRoomSnapshot(room);
-      const playerSnapshot = playerManager.toSnapshot(player);
+      const playerSnapshot = playerManager.toSnapshot(player, room.code);
 
       ack({
         ok: true,
@@ -726,8 +806,8 @@ export function registerSocketHandlers({
         return;
       }
       player.name = name;
-      player.avatar = avatar;
-      ack({ ok: true, data: { room: stateBroadcaster.createRoomSnapshot(room), player: playerManager.toSnapshot(player), reconnectToken: player.reconnectToken } });
+      playerManager.setPlayerAvatar(player, avatar);
+      ack({ ok: true, data: { room: stateBroadcaster.createRoomSnapshot(room), player: playerManager.toSnapshot(player, room.code), reconnectToken: player.reconnectToken } });
       stateBroadcaster.broadcastRoomState(room);
       stateBroadcaster.broadcastScoreboard(room);
     });
@@ -840,7 +920,7 @@ export function registerSocketHandlers({
         ok: true,
         data: {
           room: stateBroadcaster.createRoomSnapshot(room),
-          player: playerManager.toSnapshot(player)
+          player: playerManager.toSnapshot(player, room.code)
         }
       });
 
@@ -930,6 +1010,91 @@ export function registerSocketHandlers({
 
       ack({ ok: true, data: { room: stateBroadcaster.createRoomSnapshot(room) } });
       stateBroadcaster.broadcastRoomState(room);
+    });
+
+    on("host-control:cancel", (payload, ack) => {
+      const room = roomManager.getRoom(payload.roomCode);
+
+      if (!room) {
+        ack(ackError("Raum nicht gefunden."));
+        return;
+      }
+      const text = socketText(room.language);
+
+      if (
+        socket.data.role !== "controller" ||
+        socket.data.roomCode !== room.code ||
+        !socket.data.playerId
+      ) {
+        ack(ackError(text.hostControlPlayersOnly));
+        return;
+      }
+
+      if (!roomManager.cancelHostControlRequest(room, socket.data.playerId)) {
+        ack(ackError(text.hostControlNoRequest));
+        return;
+      }
+
+      ack({ ok: true, data: { room: stateBroadcaster.createRoomSnapshot(room) } });
+      stateBroadcaster.broadcastRoomState(room);
+    });
+
+    on("host-control:transfer", (payload, ack) => {
+      const room = roomManager.getRoom(payload.roomCode);
+
+      if (!room) {
+        ack(ackError("Raum nicht gefunden."));
+        return;
+      }
+      const text = socketText(room.language);
+
+      const isScreen = socket.data.role === "host" && socket.data.roomCode === room.code;
+      const isHolder =
+        socket.data.role === "controller" &&
+        socket.data.roomCode === room.code &&
+        roomManager.hasHostControl(room, socket.data.playerId);
+
+      if (!isScreen && !isHolder) {
+        ack(ackError(text.hostControlTransferForbidden));
+        return;
+      }
+
+      if (!roomManager.transferHostControl(room, payload.targetPlayerId)) {
+        ack(ackError(text.hostControlTargetOffline));
+        return;
+      }
+
+      ack({ ok: true, data: { room: stateBroadcaster.createRoomSnapshot(room) } });
+      stateBroadcaster.broadcastRoomState(room);
+    });
+
+    on("room:set-host-preferences", (payload, ack) => {
+      const room = roomManager.getRoom(payload.roomCode);
+
+      if (!room) {
+        ack(ackError("Raum nicht gefunden."));
+        return;
+      }
+      const text = socketText(room.language);
+      const isScreen = socket.data.role === "host" && socket.data.roomCode === room.code;
+
+      if (!canControlRoom(room, socket)) {
+        ack(ackError(text.hostPreferencesForbidden));
+        return;
+      }
+
+      const changed = roomManager.setHostPreferences(room, {
+        autoHostFirstPlayer: payload.autoHostFirstPlayer,
+        musicVolume: payload.musicVolume,
+        sfxVolume: payload.sfxVolume,
+        wifiModalOpen: payload.wifiModalOpen,
+        wifiQrAvailable: isScreen ? payload.wifiQrAvailable : undefined
+      });
+
+      ack({ ok: true, data: { room: stateBroadcaster.createRoomSnapshot(room) } });
+      if (changed) {
+        stateBroadcaster.broadcastRoomState(room);
+      }
     });
 
     /**
@@ -1172,8 +1337,9 @@ export function registerSocketHandlers({
 
       // Games that apply inputs inside their tick get the change broadcast by
       // that tick; a broadcast here would only repeat the previous frame.
+      // Discrete non-deferred presses bypass the 33ms throttle for crisp TV response.
       if (update.stateChanged && !stateBroadcaster.canDeferInputBroadcast(room, update.phaseChanged)) {
-        stateBroadcaster.broadcastGameState(room);
+        stateBroadcaster.broadcastGameState(room, { bypassThrottle: true });
       }
 
       if (update.phaseChanged) {
@@ -1185,7 +1351,7 @@ export function registerSocketHandlers({
       }
     });
 
-    socket.on("disconnect", () => {
+    socket.on("disconnect", (reason) => {
       const roomCode = socket.data.roomCode;
 
       if (!roomCode) {
@@ -1198,17 +1364,28 @@ export function registerSocketHandlers({
         return;
       }
 
+      const isTransient =
+        reason === "transport close" || reason === "ping timeout" || reason === "transport error";
+
       if (socket.data.role === "host") {
         if (roomManager.clearHostSocket(room, socket.id)) {
-          stateBroadcaster.broadcastRoomState(room);
+          if (isTransient) {
+            scheduleDisconnectBroadcast(room.code, disconnectKey(room.code, "host", socket.id));
+          } else {
+            stateBroadcaster.broadcastRoomState(room);
+          }
         }
         return;
       }
 
       if (socket.data.role === "controller") {
-        playerManager.disconnectPlayer(room, socket.id);
+        const player = playerManager.disconnectPlayer(room, socket.id);
         roomManager.touch(room);
-        stateBroadcaster.broadcastRoomState(room);
+        if (isTransient && player) {
+          scheduleDisconnectBroadcast(room.code, disconnectKey(room.code, "controller", player.id));
+        } else {
+          stateBroadcaster.broadcastRoomState(room);
+        }
       }
     });
   });

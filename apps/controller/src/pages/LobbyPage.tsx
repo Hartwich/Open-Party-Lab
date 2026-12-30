@@ -1,9 +1,22 @@
-import type { PlayerSetupValue, PlayerSnapshot, RoomSnapshot } from "@open-party-lab/protocol";
+import { useEffect, useState } from "react";
+import {
+  hasHostControl,
+  type PlayerSetupValue,
+  type PlayerSnapshot,
+  type RoomHostPreferencesRequest,
+  type RoomSnapshot,
+  type SupportedLanguage
+} from "@open-party-lab/protocol";
+import type { ThemeName } from "@open-party-lab/ui-kit";
 import { resolveGameMaxPlayers, resolveGameMinPlayers } from "@open-party-lab/game-core";
-import { ControllerFrame } from "../controller-ui/layout/ControllerFrame.js";
-import { HostControlPanel } from "../controller-ui/common/HostControlPanel.js";
-import { getControllerText } from "../i18n/controllerText.js";
+import {
+  HostGameCatalog,
+  HostRoomSheet,
+  HostTakeoverFooter
+} from "../controller-ui/common/HostControlPanel.js";
+import { LobbySetupControls } from "../controller-ui/common/LobbySetupControls.js";
 import { PlayerProfileEditor } from "../controller-ui/common/PlayerProfileEditor.js";
+import { getControllerText } from "../i18n/controllerText.js";
 
 type AvailableRoomGame = RoomSnapshot["availableGames"][number];
 type PlayerSetup = NonNullable<AvailableRoomGame["playerSetup"]>;
@@ -18,8 +31,12 @@ interface LobbyPageProps {
   onSetProfile: (name: string, avatar: string | null) => Promise<string | null>;
   onSetPlayerSetup: (selectionKey: string, value: PlayerSetupValue) => void;
   onRequestHostControl: () => void;
+  onCancelHostControl: () => void;
+  onTransferHostControl: (targetPlayerId: string) => void;
   onReleaseHostControl: () => void;
-  onResolveHostControl: (playerId: string, grant: boolean) => void;
+  onSetTheme: (theme: ThemeName) => void;
+  onSetLanguage: (language: SupportedLanguage) => void;
+  onSetHostPreferences: (patch: Omit<RoomHostPreferencesRequest, "roomCode" | "wifiQrAvailable">) => void;
   onSelectGame: (gameId: string) => void;
   onHostAction: (gameId: string, action: unknown) => void;
   onStartRound: () => void;
@@ -40,15 +57,10 @@ function resolvePlayerSetupOptionPortrait(
   option: PlayerSetupOption
 ): PlayerSetupOption {
   const mapping = option.portraitPathBySetting;
-
-  if (!mapping) {
-    return option;
-  }
-
+  if (!mapping) return option;
   const settingValue = room.selectedGameSettings?.[mapping.settingKey];
   const themedPortraitPath =
     settingValue === undefined ? undefined : mapping.values[String(settingValue)];
-
   return themedPortraitPath ? { ...option, portraitPath: themedPortraitPath } : option;
 }
 
@@ -59,55 +71,34 @@ function getPlayerSetupSelectionKey(setup: PlayerSetup): string {
 function getPlayerSetupValue(player: PlayerSnapshot | null, setup: PlayerSetup): PlayerSetupValue | undefined {
   const selectionKey = getPlayerSetupSelectionKey(setup);
   const storedValue = player?.setupSelections?.[selectionKey];
-
-  if (storedValue !== undefined) {
-    return storedValue;
-  }
-
+  if (storedValue !== undefined) return storedValue;
   if (setup.kind === "choice" && selectionKey === "character") {
     return player?.selectedCharacterId ?? undefined;
   }
-
   if (setup.kind === "multi-select" && setup.defaultValue) {
     return [...setup.defaultValue];
   }
-
   return undefined;
 }
 
 function isPlayerSetupSelectionMissing(player: PlayerSnapshot | null, selectedGame: AvailableRoomGame | undefined): boolean {
   const setup = selectedGame?.playerSetup;
-
-  if (!setup || setup.required !== true) {
-    return false;
-  }
-
+  if (!setup || setup.required !== true) return false;
   const validOptionIds = new Set(setup.options.map((option) => option.id));
   const value = getPlayerSetupValue(player, setup);
-
   if (setup.kind === "choice") {
     return typeof value !== "string" || !validOptionIds.has(value);
   }
-
-  if (!Array.isArray(value)) {
-    return true;
-  }
-
+  if (!Array.isArray(value)) return true;
   const uniqueValidValues = [...new Set(value)].filter((entry) => validOptionIds.has(entry));
   return uniqueValidValues.length < setup.minSelections || uniqueValidValues.length > setup.maxSelections;
 }
 
 function renderPlayerSetupIcon(option: PlayerSetupOption | undefined, index: number, size = 27) {
   if (!option) {
-    return (
-      <span style={{ color: "var(--line-strong)", fontWeight: 900 }}>
-        {index + 1}
-      </span>
-    );
+    return <span style={{ color: "var(--line-strong)", fontWeight: 900 }}>{index + 1}</span>;
   }
-
   const visual = getPlayerSetupVisual(option);
-
   if (option.iconPath) {
     return (
       <span
@@ -122,7 +113,6 @@ function renderPlayerSetupIcon(option: PlayerSetupOption | undefined, index: num
       />
     );
   }
-
   if (option.portraitPath) {
     return (
       <img
@@ -130,15 +120,10 @@ function renderPlayerSetupIcon(option: PlayerSetupOption | undefined, index: num
         alt=""
         width={size}
         height={size}
-        style={{
-          borderRadius: 8,
-          objectFit: "cover",
-          border: "1px solid var(--line)"
-        }}
+        style={{ borderRadius: 8, objectFit: "cover", border: "1px solid var(--line)" }}
       />
     );
   }
-
   return (
     <span
       style={{
@@ -165,43 +150,75 @@ function renderChoicePlayerSetupChooser(
   onSetPlayerSetup: (selectionKey: string, value: PlayerSetupValue) => void
 ) {
   const setup = selectedGame.playerSetup;
-
-  if (!setup || setup.kind !== "choice" || setup.options.length === 0) {
-    return null;
-  }
+  if (!setup || setup.kind !== "choice" || setup.options.length === 0) return null;
 
   const selectionKey = getPlayerSetupSelectionKey(setup);
   const playersBySelectionId = new Map<string, PlayerSnapshot[]>();
-
   for (const player of room.players) {
     const value = getPlayerSetupValue(player, setup);
-
-    if (typeof value !== "string") {
-      continue;
-    }
-
+    if (typeof value !== "string") continue;
     const players = playersBySelectionId.get(value) ?? [];
     players.push(player);
     playersBySelectionId.set(value, players);
   }
 
-  return (
-    <section style={{ display: "grid", gap: 12 }}>
-      <div
-        style={{
-          display: "grid",
-          gap: 6,
-          padding: "12px 14px",
-          borderRadius: "var(--radius-md)",
-          background: "var(--surface-muted)",
-          color: "var(--text-muted)"
-        }}
-      >
-        <strong style={{ color: "var(--text-main)" }}>{setup.title ?? text.characterChooseTitle}</strong>
-        <span>{setup.description ?? text.characterChooseDescription}</span>
-      </div>
+  if (setup.assignment === "balanced-random") {
+    const current = getPlayerSetupValue(currentPlayer, setup);
+    return (
+      <section style={{ display: "grid", gap: 8 }} aria-label={setup.title}>
+        <strong>{setup.title}</strong>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 10 }}>
+          {setup.options.map((option) => {
+            const members = playersBySelectionId.get(option.id) ?? [];
+            const selected = current === option.id;
+            const minimum = setup.minPlayersPerOption ?? 0;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => { if (!selected) onSetPlayerSetup(selectionKey, option.id); }}
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  alignContent: "start",
+                  minHeight: 74,
+                  padding: 12,
+                  textAlign: "left",
+                  color: "var(--text-main)",
+                  background: selected ? "var(--accent-soft)" : "var(--surface)",
+                  overflowWrap: "anywhere",
+                  borderRadius: "var(--radius-md)",
+                  border: selected ? "2px solid var(--accent)" : "1px solid var(--line)"
+                }}
+              >
+                <strong>{selected ? "✓ " : ""}{option.name} · {members.length}</strong>
+                {members.map((player) => (
+                  <span key={player.id} style={{ display: "flex", gap: 5, alignItems: "center", fontSize: "0.86rem" }}>
+                    {player.avatar ? (
+                      <img src={player.avatar} alt="" width={20} height={20} style={{ borderRadius: "50%", objectFit: "cover" }} />
+                    ) : null}
+                    {player.name}
+                    {!player.connected ? <small>{player.presence}</small> : player.isReady ? (
+                      <span aria-label={text.connectedReady} style={{ color: "var(--success)" }}>✓</span>
+                    ) : null}
+                  </span>
+                ))}
+                {members.length < minimum ? (
+                  <small style={{ color: "var(--danger)" }}>{text.minRequired(minimum)}</small>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
 
-      <div style={{ display: "grid", gap: 10 }}>
+  return (
+    <section style={{ display: "grid", gap: 8 }}>
+      <strong style={{ fontSize: "0.9rem" }}>{setup.title ?? text.characterChooseTitle}</strong>
+      <div style={{ display: "grid", gap: 8 }}>
         {setup.options.map((setupOption) => {
           const option = resolvePlayerSetupOptionPortrait(room, setupOption);
           const currentValue = getPlayerSetupValue(currentPlayer, setup);
@@ -215,14 +232,10 @@ function renderChoicePlayerSetupChooser(
               type="button"
               onClick={() => onSetPlayerSetup(selectionKey, option.id)}
               style={{
-                border: selectedByCurrentPlayer
-                  ? `2px solid ${visual.accentColor}`
-                  : "1px solid var(--line)",
+                border: selectedByCurrentPlayer ? `2px solid ${visual.accentColor}` : "1px solid var(--line)",
                 borderRadius: "var(--radius-md)",
-                background: selectedByCurrentPlayer
-                  ? "var(--accent-soft)"
-                  : "var(--surface)",
-                padding: "14px 16px",
+                background: selectedByCurrentPlayer ? "var(--accent-soft)" : "var(--surface)",
+                padding: "10px 12px",
                 color: "var(--text-main)",
                 textAlign: "left"
               }}
@@ -230,63 +243,43 @@ function renderChoicePlayerSetupChooser(
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: option.portraitPath || option.iconPath ? "72px 1fr" : "1fr",
-                  gap: 12,
-                  alignItems: "start"
+                  gridTemplateColumns: option.portraitPath || option.iconPath ? "52px 1fr" : "1fr",
+                  gap: 10,
+                  alignItems: "center"
                 }}
               >
                 {option.portraitPath || option.iconPath ? (
                   <div
                     style={{
-                      width: 72,
-                      height: 72,
-                      borderRadius: 16,
+                      width: 52,
+                      height: 52,
+                      borderRadius: 12,
                       display: "grid",
                       placeItems: "center",
                       border: "1px solid var(--line)",
                       background: "var(--surface-muted)"
                     }}
                   >
-                    {renderPlayerSetupIcon(option, 0, option.portraitPath ? 72 : 34)}
+                    {renderPlayerSetupIcon(option, 0, option.portraitPath ? 52 : 28)}
                   </div>
                 ) : null}
-                <div style={{ display: "grid", gap: 8 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-                    <div style={{ display: "grid", gap: 2 }}>
-                      <strong>{option.name}</strong>
-                      {option.title ? (
-                        <span style={{ color: visual.secondaryColor, fontSize: "0.9rem" }}>{option.title}</span>
-                      ) : null}
-                    </div>
-                    {option.archetype ? (
-                      <span
-                        style={{
-                          padding: "4px 10px",
-                          borderRadius: 999,
-                          background: "var(--paper-deep)",
-                          color: "var(--text-muted)",
-                          fontSize: "0.78rem",
-                          textTransform: "uppercase"
-                        }}
-                      >
-                        {option.archetype}
-                      </span>
+                <div style={{ display: "grid", gap: 2 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                    <strong>{option.name}</strong>
+                    {selectedByCurrentPlayer ? (
+                      <span style={{ color: "var(--success)", fontWeight: 700, fontSize: "0.84rem" }}>✓</span>
                     ) : null}
                   </div>
                   {option.description ? (
-                    <p style={{ margin: 0, color: "var(--text-muted)", lineHeight: 1.45 }}>{option.description}</p>
+                    <span style={{ color: "var(--text-muted)", fontSize: "0.8rem", lineHeight: 1.35 }}>
+                      {option.description}
+                    </span>
                   ) : null}
-
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-                    <span style={{ color: selectedByCurrentPlayer ? "var(--success)" : "var(--text-muted)" }}>
-                      {selectedByCurrentPlayer ? setup.assignment === "balanced-random" ? setup.title ?? text.yourCharacter : text.yourCharacter : text.select}
-                    </span>
-                    <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                      {selectedPlayers.length > 0
-                        ? text.chosenBy(selectedPlayers.map((entry) => entry.name).join(", "))
-                        : text.stillFree}
-                    </span>
-                  </div>
+                  {selectedPlayers.length > 0 ? (
+                    <small style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>
+                      {selectedPlayers.map((entry) => entry.name).join(", ")}
+                    </small>
+                  ) : null}
                 </div>
               </div>
             </button>
@@ -304,10 +297,7 @@ function renderMultiSelectPlayerSetupChooser(
   onSetPlayerSetup: (selectionKey: string, value: PlayerSetupValue) => void
 ) {
   const setup = selectedGame.playerSetup;
-
-  if (!setup || setup.kind !== "multi-select" || setup.options.length === 0) {
-    return null;
-  }
+  if (!setup || setup.kind !== "multi-select" || setup.options.length === 0) return null;
 
   const selectionKey = getPlayerSetupSelectionKey(setup);
   const value = getPlayerSetupValue(currentPlayer, setup);
@@ -318,85 +308,67 @@ function renderMultiSelectPlayerSetupChooser(
   const canReady = selectedIds.length >= setup.minSelections && selectedIds.length <= setup.maxSelections;
   const toggleOption = (optionId: string) => {
     if (selectedSet.has(optionId)) {
-      if (selectedIds.length <= setup.minSelections) {
-        return;
-      }
-
+      if (selectedIds.length <= setup.minSelections) return;
       onSetPlayerSetup(selectionKey, selectedIds.filter((entry) => entry !== optionId));
       return;
     }
-
-    if (selectedIds.length >= setup.maxSelections) {
-      return;
-    }
-
+    if (selectedIds.length >= setup.maxSelections) return;
     onSetPlayerSetup(selectionKey, [...selectedIds, optionId]);
   };
 
   return (
-    <section style={{ display: "grid", gap: 12 }}>
-      <div
-        style={{
-          display: "grid",
-          gap: 6,
-          padding: "12px 14px",
-          borderRadius: "var(--radius-md)",
-          background: "var(--surface-muted)",
-          color: "var(--text-muted)"
-        }}
-      >
-        <strong style={{ color: "var(--text-main)" }}>{setup.title ?? text.setupChooseTitle}</strong>
-        {setup.description ? <span>{setup.description}</span> : null}
-        <span>{text.selectionCount(selectedIds.length, setup.minSelections, setup.maxSelections)}</span>
+    <section style={{ display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <strong style={{ fontSize: "0.9rem" }}>{setup.title ?? text.setupChooseTitle}</strong>
+        <small style={{ color: canReady ? "var(--muted)" : "var(--danger)" }}>
+          {selectedIds.length}/{setup.maxSelections}
+        </small>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
         {slots.map((option, index) => {
           const visual = option ? getPlayerSetupVisual(option) : null;
-
           return (
             <div
               key={`${option?.id ?? "empty"}:${index}`}
               title={option?.name}
               style={{
-                minHeight: 54,
-                borderRadius: 12,
+                minHeight: 48,
+                borderRadius: 10,
                 border: option ? `1px solid ${visual?.accentColor ?? "var(--accent)"}` : "1px dashed var(--line-strong)",
                 background: option ? "var(--surface)" : "var(--surface-muted)",
                 display: "grid",
-                placeItems: "center",
-                boxShadow: option ? "var(--shadow-card)" : "none"
+                placeItems: "center"
               }}
             >
-              {renderPlayerSetupIcon(option, index)}
+              {renderPlayerSetupIcon(option, index, 24)}
             </div>
           );
         })}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
         {setup.options.map((option) => {
           const selected = selectedSet.has(option.id);
           const visual = getPlayerSetupVisual(option);
-
           return (
             <button
               key={option.id}
               type="button"
               onClick={() => toggleOption(option.id)}
               style={{
-                minHeight: 64,
-                borderRadius: 12,
+                minHeight: 58,
+                borderRadius: 10,
                 border: selected ? `2px solid ${visual.accentColor}` : "1px solid var(--line)",
                 background: selected ? "var(--surface)" : "var(--surface-muted)",
                 color: "var(--text-main)",
                 display: "grid",
-                gap: 4,
+                gap: 3,
                 placeItems: "center",
-                padding: "7px 5px"
+                padding: "6px 4px"
               }}
             >
-              {renderPlayerSetupIcon(option, 0)}
+              {renderPlayerSetupIcon(option, 0, 24)}
               <small style={{ color: "var(--text-muted)", fontSize: 10, lineHeight: 1.1 }}>
                 {option.name}
               </small>
@@ -404,44 +376,8 @@ function renderMultiSelectPlayerSetupChooser(
           );
         })}
       </div>
-
-      {!canReady ? (
-        <small style={{ color: "var(--danger)" }}>
-          {text.selectionCount(selectedIds.length, setup.minSelections, setup.maxSelections)}
-        </small>
-      ) : null}
     </section>
   );
-}
-
-function renderPlayerSetupSummary(
-  setup: PlayerSetup,
-  currentPlayer: PlayerSnapshot | null,
-  text: ReturnType<typeof getControllerText>
-) {
-  const value = getPlayerSetupValue(currentPlayer, setup);
-
-  if (setup.kind === "choice") {
-    return `${setup.title ?? text.character}: ${currentPlayer?.selectedCharacterName ?? text.noCharacter}`;
-  }
-
-  const selectedCount = Array.isArray(value) ? value.length : 0;
-  return `${setup.title ?? text.setup}: ${selectedCount}/${setup.maxSelections}`;
-}
-
-function renderPlayerSetupPlayerDetail(
-  player: PlayerSnapshot,
-  setup: PlayerSetup,
-  text: ReturnType<typeof getControllerText>
-) {
-  const value = getPlayerSetupValue(player, setup);
-
-  if (setup.kind === "choice") {
-    return player.selectedCharacterName ?? text.noCharacter;
-  }
-
-  const selectedCount = Array.isArray(value) ? value.length : 0;
-  return text.selectionCount(selectedCount, setup.minSelections, setup.maxSelections);
 }
 
 export function LobbyPage({
@@ -453,155 +389,380 @@ export function LobbyPage({
   onSetProfile,
   onSetPlayerSetup,
   onRequestHostControl,
+  onCancelHostControl,
+  onTransferHostControl,
   onReleaseHostControl,
-  onResolveHostControl,
+  onSetTheme,
+  onSetLanguage,
+  onSetHostPreferences,
   onSelectGame,
   onHostAction,
   onStartRound,
   onBackToMenu,
   onKickPlayer
 }: LobbyPageProps) {
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) setConfirmLeave(false);
+  }, [menuOpen]);
+
   const text = getControllerText(room?.language);
   const currentPlayer = room?.players.find((entry) => entry.id === player?.id) ?? player;
-  const selectedGame =
-    room?.availableGames.find((game) => game.id === room.selectedGameId);
-  const selectedGameName = selectedGame?.displayName ?? "Noch kein Spiel";
+  const inControl = Boolean(room && hasHostControl(room.hostControl, currentPlayer?.id));
+  const selectedGame = room?.availableGames.find((game) => game.id === room.selectedGameId);
   const playerCount = room?.players.length ?? 0;
   const readyCount = (room?.players ?? []).filter((entry) => entry.isReady).length;
-  const minimumPlayers = selectedGame
-    ? resolveGameMinPlayers(selectedGame, room?.selectedGameSettings)
-    : 0;
-  const maximumPlayers = selectedGame
-    ? resolveGameMaxPlayers(selectedGame, room?.selectedGameSettings)
-    : 0;
-  const enoughPlayers = selectedGame ? playerCount >= minimumPlayers : false;
+  const minimumPlayers = selectedGame ? resolveGameMinPlayers(selectedGame, room?.selectedGameSettings) : 0;
+  const maximumPlayers = selectedGame ? resolveGameMaxPlayers(selectedGame, room?.selectedGameSettings) : 0;
+  const missingPlayers = Math.max(0, minimumPlayers - playerCount);
+  const tooManyPlayers = Boolean(selectedGame && playerCount > maximumPlayers);
   const playerSetup = selectedGame?.playerSetup;
-  const hasPlayerSetup = Boolean(playerSetup && playerSetup.options.length > 0);
   const playerSetupSelectionMissing = isPlayerSetupSelectionMissing(currentPlayer, selectedGame);
   const setupBlockedLabel = playerSetup?.kind === "multi-select"
     ? playerSetup.readyBlockedLabel ?? text.chooseSetupFirst
     : text.chooseCharacterFirst;
+  const setupNeedsConfirm = Boolean(
+    selectedGame?.lobbySetup?.confirmation &&
+    room?.selectedGameSettings?.[selectedGame.lobbySetup.confirmation.settingKey] !== true
+  );
+  const allReady = selectedGame
+    ? (minimumPlayers === 0 && playerCount === 0) || (room?.players ?? []).every((entry) => entry.isReady)
+    : false;
+  const isAutoReadyGame = Boolean(
+    selectedGame &&
+    selectedGame.roundCompletionMode === "wait_for_ready" &&
+    (playerCount > 0 || minimumPlayers > 0)
+  );
+  const canHostStart = Boolean(
+    selectedGame && missingPlayers === 0 && !tooManyPlayers && !setupNeedsConfirm && allReady
+  );
+  const hostStartBlockedReason = missingPlayers > 0
+    ? text.missingPlayersShort(missingPlayers)
+    : tooManyPlayers
+      ? text.tooManyPlayers(maximumPlayers)
+      : setupNeedsConfirm
+        ? text.confirmSetupHint
+        : !allReady
+          ? text.waitingForReady(readyCount, playerCount)
+          : null;
+
+  const readyButton = (compact = false) => (
+    <button
+      type="button"
+      onClick={() => onSetReady(!(currentPlayer?.isReady ?? false))}
+      disabled={playerSetupSelectionMissing}
+      style={{
+        border: 0,
+        borderRadius: "var(--radius-md)",
+        background: currentPlayer?.isReady ? "var(--success)" : "var(--accent)",
+        color: "var(--on-accent)",
+        padding: compact ? "14px 14px" : "15px 18px",
+        fontWeight: 800,
+        fontSize: compact ? "0.92rem" : "1rem",
+        opacity: playerSetupSelectionMissing ? 0.55 : 1,
+        width: compact ? "auto" : "100%",
+        whiteSpace: compact ? "nowrap" : undefined
+      }}
+    >
+      {playerSetupSelectionMissing
+        ? setupBlockedLabel
+        : currentPlayer?.isReady
+          ? `${text.ready} ✓`
+          : text.ready}
+    </button>
+  );
 
   return (
-    <ControllerFrame
-      title={`Lobby ${room?.code ?? "----"}`}
-      subtitle={room?.selectedGameId ? text.lobbySelected(selectedGameName) : text.lobbyWaitingHost}
-      footer={error ? <p style={{ color: "var(--danger)", margin: 0 }}>{error}</p> : null}
-    >
-      <div style={{ display: "grid", gap: 14 }}>
-        {currentPlayer && room && <PlayerProfileEditor key={currentPlayer.id} player={currentPlayer} language={room.language} onSave={onSetProfile} />}
-        <button type="button" onClick={onLeaveRoom} style={secondaryButtonStyle}>
-          {text.leaveRoom}
-        </button>
+    <div className="lobby-shell">
+      <header className="lobby-topbar">
+        <span className="lobby-code-pill">
+          {inControl ? <span aria-hidden="true">👑</span> : null}
+          {room?.code ?? "----"}
+        </span>
+        <div className="lobby-topbar-actions">
+          {currentPlayer ? (
+            <button
+              type="button"
+              className="lobby-profile-pill"
+              onClick={() => setProfileOpen(true)}
+              aria-label={text.profileLabel}
+            >
+              {currentPlayer.avatar ? (
+                <img
+                  src={currentPlayer.avatar}
+                  alt=""
+                  width={28}
+                  height={28}
+                  style={{ borderRadius: "50%", objectFit: "cover", flex: "0 0 auto" }}
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: "50%",
+                    background: currentPlayer.color,
+                    color: "#fff",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: "0.72rem",
+                    fontWeight: 800,
+                    flex: "0 0 auto"
+                  }}
+                >
+                  {currentPlayer.name.slice(0, 2).toUpperCase()}
+                </span>
+              )}
+              <span className="lobby-profile-pill-name">{currentPlayer.name}</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="lobby-icon-btn"
+            aria-label={inControl ? text.hostRoomSettings : text.leaveRoom}
+            onClick={() => setMenuOpen(true)}
+          >
+            {inControl ? (
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </header>
 
-        {room ? (
-          <HostControlPanel
-            room={room}
-            player={currentPlayer}
-            onRequestControl={onRequestHostControl}
-            onReleaseControl={onReleaseHostControl}
-            onResolveControl={onResolveHostControl}
-            onSelectGame={onSelectGame}
-            onHostAction={onHostAction}
-            onStartRound={onStartRound}
-            onBackToMenu={onBackToMenu}
-            onKickPlayer={onKickPlayer}
-          />
-        ) : null}
+      {error ? <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.86rem" }}>{error}</p> : null}
 
-        <button
-          type="button"
-          onClick={() => onSetReady(!(currentPlayer?.isReady ?? false))}
-          disabled={playerSetupSelectionMissing}
-          style={{
-            border: 0,
-            borderRadius: "var(--radius-md)",
-            background: currentPlayer?.isReady ? "var(--success)" : "var(--accent)",
-            color: "var(--on-accent)",
-            padding: "16px 20px",
-            fontWeight: 800,
-            opacity: playerSetupSelectionMissing ? 0.55 : 1
-          }}
-        >
-          {playerSetupSelectionMissing
-            ? setupBlockedLabel
-            : currentPlayer?.isReady
-              ? text.notReady
-              : text.ready}
-        </button>
-
-        {selectedGame ? (
+      {room && !selectedGame ? (
+        inControl ? (
+          <HostGameCatalog room={room} onSelectGame={onSelectGame} />
+        ) : (
           <div
             style={{
-              display: "grid",
-              gap: 6,
-              padding: "12px 14px",
-              borderRadius: "var(--radius-md)",
-              background: "var(--surface-muted)",
-              color: "var(--text-muted)"
+              padding: "36px 16px",
+              textAlign: "center",
+              color: "var(--muted)",
+              fontSize: "0.96rem"
             }}
           >
-            <strong style={{ color: "var(--text-main)" }}>{selectedGame.displayName}</strong>
-            <span>
-              {text.players}: {playerCount}/{maximumPlayers} | {text.minRequired(minimumPlayers)}
-            </span>
-            <span>
-              {text.readyCount}: {readyCount}/{playerCount}
-              {enoughPlayers ? "" : ` | ${text.needsMorePlayers}`}
-            </span>
-            {playerSetup ? (
-              <span>
-                {renderPlayerSetupSummary(playerSetup, currentPlayer, text)}
+            {text.hostControlWaitingForGame(room.hostControl.holderName)}
+          </div>
+        )
+      ) : null}
+
+      {room && selectedGame ? (
+        <div style={{ display: "grid", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {inControl ? (
+              <button
+                type="button"
+                className="lobby-takeover-link"
+                onClick={onBackToMenu}
+                style={{ flex: "0 0 auto" }}
+              >
+                ← {text.hostOtherGames}
+              </button>
+            ) : null}
+            <strong
+              style={{
+                flex: 1,
+                minWidth: 0,
+                fontFamily: "var(--font-display)",
+                fontSize: "1.2rem",
+                fontWeight: 500,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap"
+              }}
+            >
+              {selectedGame.displayName}
+            </strong>
+            {playerCount > 0 ? (
+              <span style={{ fontSize: "0.82rem", color: "var(--muted)", fontFamily: "var(--font-mono)", flex: "0 0 auto" }}>
+                {readyCount}/{playerCount} ✓
               </span>
             ) : null}
           </div>
-        ) : null}
 
-        {room && selectedGame && playerSetup?.kind === "choice"
-          ? renderChoicePlayerSetupChooser(room, selectedGame, currentPlayer, text, onSetPlayerSetup)
-          : null}
+          {inControl ? (
+            <LobbySetupControls
+              game={selectedGame}
+              shuffleLabel={text.shuffleTeams}
+              settings={room.selectedGameSettings ?? {}}
+              disabled={false}
+              language={room.language}
+              rulesLabel={text.hostShowRules}
+              onHostAction={onHostAction}
+            />
+          ) : null}
 
-        {selectedGame && playerSetup?.kind === "multi-select"
-          ? renderMultiSelectPlayerSetupChooser(selectedGame, currentPlayer, text, onSetPlayerSetup)
-          : null}
+          {playerSetup?.kind === "choice"
+            ? renderChoicePlayerSetupChooser(room, selectedGame, currentPlayer, text, onSetPlayerSetup)
+            : null}
 
-        <div style={{ display: "grid", gap: 10 }}>
-          {(room?.players ?? []).map((entry) => (
-            <div
-              key={entry.id}
+          {playerSetup?.kind === "multi-select"
+            ? renderMultiSelectPlayerSetupChooser(selectedGame, currentPlayer, text, onSetPlayerSetup)
+            : null}
+        </div>
+      ) : null}
+
+      {room && !inControl && !selectedGame ? (
+        <HostTakeoverFooter
+          room={room}
+          player={currentPlayer}
+          onRequestControl={onRequestHostControl}
+          onCancelRequest={onCancelHostControl}
+        />
+      ) : null}
+
+      {room && selectedGame ? (
+        <div className="lobby-sticky-bar">
+          <div className="lobby-sticky-inner">
+            {!inControl ? (
+              readyButton()
+            ) : isAutoReadyGame ? (
+              readyButton()
+            ) : (
+              <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
+                {playerCount > 0 && !currentPlayer?.isReady && !playerSetupSelectionMissing ? readyButton(true) : null}
+                <button
+                  type="button"
+                  onClick={onStartRound}
+                  disabled={!canHostStart}
+                  style={{
+                    flex: 1,
+                    border: canHostStart ? 0 : "1px solid var(--line)",
+                    borderRadius: "var(--radius-md)",
+                    background: canHostStart ? "var(--accent)" : "var(--surface-muted)",
+                    color: canHostStart ? "var(--on-accent)" : "var(--muted)",
+                    padding: "15px 18px",
+                    fontWeight: 800,
+                    fontSize: "0.98rem"
+                  }}
+                >
+                  {canHostStart ? text.hostControlStartRound : hostStartBlockedReason ?? text.hostControlStartRound}
+                </button>
+              </div>
+            )}
+
+            {!inControl ? (
+              <HostTakeoverFooter
+                room={room}
+                player={currentPlayer}
+                onRequestControl={onRequestHostControl}
+                onCancelRequest={onCancelHostControl}
+              />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {profileOpen && currentPlayer && room ? (
+        <div
+          className="lobby-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={text.profileLabel}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setProfileOpen(false);
+          }}
+        >
+          <div className="lobby-sheet">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem", fontWeight: 500 }}>
+                {text.profileLabel}
+              </strong>
+              <button type="button" className="lobby-takeover-link" onClick={() => setProfileOpen(false)}>
+                ✕
+              </button>
+            </div>
+            <PlayerProfileEditor
+              key={currentPlayer.id}
+              player={currentPlayer}
+              language={room.language}
+              defaultOpen
+              onSave={async (name, avatar) => {
+                const err = await onSetProfile(name, avatar);
+                if (!err) setProfileOpen(false);
+                return err;
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {room && inControl ? (
+        <HostRoomSheet
+          open={menuOpen}
+          room={room}
+          player={currentPlayer}
+          onClose={() => setMenuOpen(false)}
+          onSetTheme={onSetTheme}
+          onSetLanguage={onSetLanguage}
+          onSetHostPreferences={onSetHostPreferences}
+          onTransferControl={onTransferHostControl}
+          onKickPlayer={onKickPlayer}
+          onReleaseControl={onReleaseHostControl}
+          onLeaveRoom={onLeaveRoom}
+        />
+      ) : null}
+
+      {menuOpen && !inControl ? (
+        <div
+          className="lobby-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={text.leaveRoom}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setMenuOpen(false);
+          }}
+        >
+          <div className="lobby-sheet">
+            <button
+              type="button"
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "12px 14px",
+                minHeight: 48,
+                padding: "0 16px",
                 borderRadius: "var(--radius-md)",
-                background: "var(--surface-muted)"
+                border: "1px solid var(--danger)",
+                background: confirmLeave ? "var(--danger)" : "var(--danger-soft)",
+                color: confirmLeave ? "#fff" : "var(--ink)",
+                fontWeight: 700,
+                width: "100%"
+              }}
+              onClick={() => {
+                if (!confirmLeave) {
+                  setConfirmLeave(true);
+                  return;
+                }
+                setMenuOpen(false);
+                onLeaveRoom();
               }}
             >
-              <div style={{ display: "grid", gap: 4 }}>
-                <strong>{entry.avatar && <img src={entry.avatar} alt="" width={30} height={30} style={{ borderRadius: "50%", objectFit: "cover", verticalAlign: "middle", marginRight: 8 }} />}{entry.name}</strong>
-                {hasPlayerSetup && playerSetup ? (
-                  <span style={{ color: "var(--text-muted)", fontSize: "0.86rem" }}>
-                    {renderPlayerSetupPlayerDetail(entry, playerSetup, text)}
-                  </span>
-                ) : null}
-              </div>
-              <span style={{ color: entry.connected ? "var(--success)" : "var(--text-muted)" }}>
-                {entry.connected ? (entry.isReady ? text.connectedReady : text.connectedWaiting) : entry.presence}
-              </span>
-            </div>
-          ))}
+              {confirmLeave ? text.leaveRoomConfirm : text.leaveRoom}
+            </button>
+            <button
+              type="button"
+              className="lobby-takeover-link"
+              style={{ width: "100%", minHeight: 44 }}
+              onClick={() => setMenuOpen(false)}
+            >
+              {text.hostControlCancel}
+            </button>
+          </div>
         </div>
-      </div>
-    </ControllerFrame>
+      ) : null}
+    </div>
   );
 }
-
-const secondaryButtonStyle = {
-  border: "1px solid var(--danger)",
-  borderRadius: "var(--radius-md)",
-  background: "var(--danger-soft)",
-  color: "var(--text-main)",
-  padding: "14px 18px",
-  fontWeight: 700
-} as const;

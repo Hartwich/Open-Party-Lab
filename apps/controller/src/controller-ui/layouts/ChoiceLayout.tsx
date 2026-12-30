@@ -49,7 +49,14 @@ export function ChoiceLayout({ model }: ChoiceLayoutProps) {
           <button
             key={choice.id}
             type="button"
-            onClick={choice.onSelect}
+            onClick={() => {
+              try {
+                navigator.vibrate?.(12);
+              } catch {
+                // Haptics are optional.
+              }
+              choice.onSelect();
+            }}
             disabled={model.disabled || choice.disabled}
             style={{
               display: "grid",

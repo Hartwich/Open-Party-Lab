@@ -83,10 +83,62 @@ export function mountHostControlOverlay(client: HostSocketClient): () => void {
 
   document.body.appendChild(overlay);
 
+  // Brief non-blocking pill toast when host control changes hands after initial load.
+  const toast = document.createElement("div");
+  applyStyles(toast, {
+    position: "fixed",
+    left: "50%",
+    bottom: "calc(22px + env(safe-area-inset-bottom, 0px))",
+    transform: "translateX(-50%)",
+    zIndex: hostChrome.zIndex.controls,
+    pointerEvents: "none",
+    display: "none",
+    padding: "10px 18px",
+    borderRadius: "999px",
+    border: hostChrome.border.subtle,
+    background: "var(--surface)",
+    color: "var(--ink)",
+    boxShadow: hostChrome.shadow.dock,
+    fontFamily: "var(--font-body)",
+    fontSize: "14px",
+    fontWeight: "700",
+    whiteSpace: "nowrap"
+  });
+  document.body.appendChild(toast);
+
+  let initialized = false;
+  let lastHolderId: string | null = null;
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const showToast = (message: string): void => {
+    if (toastTimer) clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.style.display = "block";
+    toastTimer = setTimeout(() => {
+      toast.style.display = "none";
+      toastTimer = null;
+    }, 3500);
+  };
+
   const unsubscribe = client.subscribe((state) => {
     const text = getHostText(state.room?.language ?? state.preferredLanguage);
     const request = state.room?.hostControl.pendingRequest ?? null;
     const pausedBy = state.room?.pausedBy ?? null;
+    const holderId = state.room?.hostControl.holderPlayerId ?? null;
+    const holderName = state.room?.hostControl.holderName ?? null;
+
+    if (state.room) {
+      if (!initialized) {
+        initialized = true;
+        lastHolderId = holderId;
+      } else if (holderId !== lastHolderId) {
+        lastHolderId = holderId;
+        showToast(holderId && holderName ? `👑 ${text.hostToastPhoneDriving(holderName)}` : text.hostToastScreenDriving);
+      }
+    } else {
+      initialized = false;
+      lastHolderId = null;
+    }
 
     pendingPlayerId = request?.playerId ?? null;
 
@@ -119,7 +171,9 @@ export function mountHostControlOverlay(client: HostSocketClient): () => void {
   });
 
   return () => {
+    if (toastTimer) clearTimeout(toastTimer);
     unsubscribe();
     overlay.remove();
+    toast.remove();
   };
 }

@@ -1,7 +1,8 @@
 import Phaser from "phaser";
-import type { HostSocketClient } from "./hostSocketClient.js";
+import type { HostAppState, HostSocketClient } from "./hostSocketClient.js";
 import { resolveHostSurface } from "./hostSurface.js";
 import { HostPerfTracker } from "./perfTelemetry.js";
+import { loadHostGame } from "../games/registry.js";
 
 /**
  * Scenes the platform itself owns.
@@ -20,6 +21,7 @@ export function createHostRouter(game: Phaser.Game, client: HostSocketClient): (
   let currentSceneKey: string | null = null;
   let currentDomGameId: string | null = null;
   let unmountDomGame: (() => void) | null = null;
+  let disposed = false;
   const domRoot = document.createElement("div");
   domRoot.dataset.hostGameSurface = "";
   Object.assign(domRoot.style, {
@@ -30,9 +32,28 @@ export function createHostRouter(game: Phaser.Game, client: HostSocketClient): (
   });
   document.getElementById("app")?.appendChild(domRoot);
 
-  const unsubscribe = client.subscribe((state) => {
+  const syncSurface = (state: HostAppState): void => {
+    if (disposed) {
+      return;
+    }
+
+    const selectedGameId = state.room?.selectedGameId;
+    if (selectedGameId) {
+      // Preload the selected game bundle while still in the lobby so round start is instant.
+      void loadHostGame(selectedGameId);
+    }
+
     const routeStart = performance.now();
     const surface = resolveHostSurface(state);
+
+    if (surface.kind === "loading") {
+      void loadHostGame(surface.gameId).then((loaded) => {
+        if (!disposed && loaded) {
+          syncSurface(client.getState());
+        }
+      });
+    }
+
     // The shell paints the platform screen itself, so Phaser has nothing to run
     // there; boot keeps its scene because it is what shows before a room exists.
     const nextSceneKey =
@@ -63,7 +84,11 @@ export function createHostRouter(game: Phaser.Game, client: HostSocketClient): (
       }
     }
 
-    if (nextSceneKey && !game.scene.isActive(nextSceneKey)) {
+    if (nextSceneKey && surface.kind === "game" && surface.game.scene && !game.scene.getScene(nextSceneKey)) {
+      game.scene.add(nextSceneKey, surface.game.scene as Phaser.Types.Scenes.SceneType, false);
+    }
+
+    if (nextSceneKey && game.scene.getScene(nextSceneKey) && !game.scene.isActive(nextSceneKey)) {
       game.scene.start(nextSceneKey);
     }
 
@@ -83,15 +108,18 @@ export function createHostRouter(game: Phaser.Game, client: HostSocketClient): (
         roomCode: state.room?.code ?? null,
         gameId: state.room?.selectedGameId ?? null,
         phase: state.game?.phase ?? state.room?.lifecycle ?? null,
-        sceneKey: nextDomGame ? `dom:${nextDomGame.id}` : nextSceneKey ?? "shell"
+        sceneKey: nextDomGame ? `dom:${nextDomGame.id}` : surface.kind === "loading" ? `loading:${surface.gameId}` : nextSceneKey ?? "shell"
       },
       flags: {
         sceneChanged
       }
     });
-  });
+  };
+
+  const unsubscribe = client.subscribe(syncSurface);
 
   return () => {
+    disposed = true;
     perfTracker.clear();
     unsubscribe();
     unmountDomGame?.();

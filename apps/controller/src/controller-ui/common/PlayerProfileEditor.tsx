@@ -6,10 +6,11 @@ import { compressPartyImage } from "../layouts/socialPartyMedia.js";
 interface Props {
   player: PlayerSnapshot;
   language: SupportedLanguage;
+  defaultOpen?: boolean;
   onSave: (name: string, avatar: string | null) => Promise<string | null>;
 }
 
-export function PlayerProfileEditor({ player, language, onSave }: Props) {
+export function PlayerProfileEditor({ player, language, defaultOpen = false, onSave }: Props) {
   const text = getProfileText(language);
   const [name, setName] = useState(player.name);
   const [avatar, setAvatar] = useState(player.avatar ?? null);
@@ -27,7 +28,7 @@ export function PlayerProfileEditor({ player, language, onSave }: Props) {
   }
 
   return (
-    <details className="player-profile">
+    <details className="player-profile" open={defaultOpen}>
       <summary>{text.title}</summary>
       <form onSubmit={async (event) => {
         event.preventDefault();

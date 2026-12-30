@@ -18,7 +18,7 @@ import { requiresReadyAutoStart } from "../app/roundStartPolicy.js";
 import { getHostText } from "../i18n/hostText.js";
 import { installShellStyles } from "./shellStyles.js";
 import { renderCatalog, renderOpenGame } from "./shellCatalog.js";
-import { renderRoomCard, renderRoster, type RailOptions } from "./shellRail.js";
+import { renderRoomCard, renderRoster, renderWifiModal, type LocalHotspotInfo, type RailOptions } from "./shellRail.js";
 import { renderUiIcon } from "./gameGlyphs.js";
 import { escapeHtml } from "./escapeHtml.js";
 
@@ -59,13 +59,26 @@ function describePlayer(player: PlayerSnapshot): string {
   ].join(":");
 }
 
-function toRailOptions(state: HostAppState, qrDataUrl: string | null): RailOptions {
+function escapeWifiPayload(value: string): string {
+  return value.replace(/[\\;,:\"]/g, "\\$&");
+}
+
+function toRailOptions(
+  state: HostAppState,
+  qrDataUrl: string | null,
+  hotspot: LocalHotspotInfo | null,
+  wifiQrDataUrl: string | null,
+  qrTab: "wifi" | "game"
+): RailOptions {
   const room = state.room;
 
   return {
     roomCode: room?.code ?? "----",
     joinUrl: room?.joinUrl ?? "",
     qrDataUrl,
+    hotspot,
+    wifiQrDataUrl,
+    qrTab,
     players: room?.players ?? [],
     language: room?.language ?? state.preferredLanguage,
     canKick: canManagePlayerRoster(room),
@@ -113,6 +126,17 @@ function resolveAction(
       enabled: false,
       note: text.shellNeedsPlayers(missing)
     };
+  }
+
+  const setup = selected.playerSetup;
+  if (setup?.kind === "choice" && setup.minPlayersPerOption) {
+    for (const option of setup.options) {
+      const count = players.filter((player) => player.setupSelections?.[setup.selectionKey ?? "character"] === option.id).length;
+      if (count < setup.minPlayersPerOption) return {
+        label: text.shellStartRound, icon: "play", enabled: false,
+        note: `${option.name} · ${text.shellNeedsPlayers(setup.minPlayersPerOption - count)}`
+      };
+    }
   }
 
   if (requiresReadyAutoStart(selected) && (players.length > 0 || minimumPlayers > 0)) {
@@ -164,6 +188,7 @@ export function mountHostShell(client: HostSocketClient): () => void {
       <button type="button" class="opl-start" data-action="start-round" data-section="start"></button>
       <p class="opl-note" data-section="note"></p>
     </aside>
+    <div class="opl-wifi-modal" data-section="wifi-modal" data-action="close-wifi-modal" hidden></div>
   `;
   document.body.appendChild(root);
 
@@ -179,7 +204,8 @@ export function mountHostShell(client: HostSocketClient): () => void {
     rosterLabel: query("roster-label"),
     roster: query("roster"),
     start: query<HTMLButtonElement>("start"),
-    note: query("note")
+    note: query("note"),
+    wifiModal: query("wifi-modal")
   };
   const dockButtons = {
     catalog: root.querySelector<HTMLButtonElement>('[data-dock="catalog"]') as HTMLButtonElement,
@@ -206,8 +232,53 @@ export function mountHostShell(client: HostSocketClient): () => void {
   let appliedTheme: string | null = null;
   let qrDataUrl: string | null = null;
   let qrSourceUrl: string | null = null;
+  let hotspotInfo: LocalHotspotInfo | null = null;
+  let wifiQrDataUrl: string | null = null;
+  let qrTab: "wifi" | "game" = "game";
+  let wifiModalOpen = false;
+  let syncedWifiRoomCode: string | null = null;
   let visible = false;
   let destroyed = false;
+
+  const syncWifiAvailability = (roomCode: string | null): void => {
+    if (!roomCode || !hotspotInfo || !wifiQrDataUrl || syncedWifiRoomCode === roomCode) {
+      return;
+    }
+    syncedWifiRoomCode = roomCode;
+    client.setHostPreferences({ wifiQrAvailable: true });
+  };
+
+  if (import.meta.env.VITE_OPEN_PARTY_LAB_HOSTED !== "1") {
+    void fetch("/local/hotspot", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: { ok?: boolean; hotspot?: LocalHotspotInfo } | null) => {
+        if (destroyed || !payload?.ok || !payload.hotspot?.ssid || !payload.hotspot?.password) {
+          return;
+        }
+        const hotspot = payload.hotspot;
+        hotspotInfo = hotspot;
+        qrTab = "wifi";
+        const wifiText = `WIFI:T:WPA;S:${escapeWifiPayload(hotspot.ssid)};P:${escapeWifiPayload(hotspot.password)};;`;
+        return QRCode.toDataURL(wifiText, {
+          margin: 2,
+          width: 440,
+          errorCorrectionLevel: "M",
+          color: {
+            dark: themes.light.color.text,
+            light: themes.light.color.surfaceRaised
+          }
+        }).then((dataUrl) => {
+          if (destroyed) return;
+          wifiQrDataUrl = dataUrl;
+          syncWifiAvailability(client.getState().room?.code ?? null);
+          signatures.room = "";
+          if (visible) render(client.getState());
+        });
+      })
+      .catch(() => {
+        // Optional endpoint: absent when running without the local hotspot launcher.
+      });
+  }
 
   /**
    * The QR bitmap is regenerated only when the join URL changes.
@@ -268,11 +339,15 @@ export function mountHostShell(client: HostSocketClient): () => void {
     }
 
     const selected = room.availableGames.find((game) => game.id === room.selectedGameId);
-    const rail = toRailOptions(state, qrDataUrl);
+    const rail = toRailOptions(state, qrDataUrl, hotspotInfo, wifiQrDataUrl, qrTab);
     const action = resolveAction(state, language);
     const locked = hasActiveRound(room);
 
     ensureQrCode(room.joinUrl);
+    syncWifiAvailability(room.code);
+    if (wifiQrDataUrl && typeof room.hostPreferences?.wifiModalOpen === "boolean") {
+      wifiModalOpen = room.hostPreferences.wifiModalOpen;
+    }
 
     const headSignature = `${language}:${selected?.displayName ?? ""}`;
 
@@ -313,11 +388,13 @@ export function mountHostShell(client: HostSocketClient): () => void {
           });
     }
 
-    const roomSignature = `${room.code}|${qrDataUrl ? "1" : "0"}|${language}`;
+    const roomSignature = `${room.code}|${room.joinUrl}|${qrDataUrl ? "1" : "0"}|${wifiQrDataUrl ? "1" : "0"}|${qrTab}|${wifiModalOpen ? "1" : "0"}|${language}`;
 
     if (roomSignature !== signatures.room) {
       signatures.room = roomSignature;
       nodes.room.innerHTML = renderRoomCard(rail);
+      nodes.wifiModal.hidden = !wifiModalOpen || !hotspotInfo || !wifiQrDataUrl;
+      nodes.wifiModal.innerHTML = !nodes.wifiModal.hidden ? renderWifiModal(rail) : "";
     }
 
     const rosterSignature = [
@@ -432,6 +509,29 @@ export function mountHostShell(client: HostSocketClient): () => void {
       case "toggle-fullscreen":
         window.dispatchEvent(new CustomEvent(TOGGLE_FULLSCREEN_EVENT));
         break;
+      case "qr-tab": {
+        const tab = trigger.dataset.tab;
+        if (tab === "wifi" || tab === "game") {
+          qrTab = tab;
+          signatures.room = "";
+          render(state);
+        }
+        break;
+      }
+      case "open-wifi-modal":
+        wifiModalOpen = true;
+        client.setHostPreferences({ wifiModalOpen: true });
+        signatures.room = "";
+        render(state);
+        break;
+      case "close-wifi-modal":
+        if (event.target === nodes.wifiModal || trigger.tagName === "BUTTON") {
+          wifiModalOpen = false;
+          client.setHostPreferences({ wifiModalOpen: false });
+          signatures.room = "";
+          render(state);
+        }
+        break;
       default:
         break;
     }
@@ -451,6 +551,15 @@ export function mountHostShell(client: HostSocketClient): () => void {
     const active = document.activeElement;
 
     if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+      return;
+    }
+
+    if (event.code === "Escape" && wifiModalOpen) {
+      event.preventDefault();
+      wifiModalOpen = false;
+      client.setHostPreferences({ wifiModalOpen: false });
+      signatures.room = "";
+      render(client.getState());
       return;
     }
 
@@ -482,6 +591,22 @@ export function mountHostShell(client: HostSocketClient): () => void {
   const unsubscribe = client.subscribe((state) => {
     if (destroyed) {
       return;
+    }
+
+    syncWifiAvailability(state.room?.code ?? null);
+    if (hotspotInfo && wifiQrDataUrl && typeof state.room?.hostPreferences?.wifiModalOpen === "boolean") {
+      if (state.room.hostPreferences.wifiModalOpen !== wifiModalOpen) {
+        wifiModalOpen = state.room.hostPreferences.wifiModalOpen;
+        nodes.wifiModal.hidden = !wifiModalOpen;
+        if (wifiModalOpen && visible) {
+          signatures.room = "";
+          render(state);
+        } else if (wifiModalOpen && !visible) {
+          const rail = toRailOptions(state, qrDataUrl, hotspotInfo, wifiQrDataUrl, qrTab);
+          nodes.wifiModal.innerHTML = renderWifiModal(rail);
+          nodes.wifiModal.hidden = false;
+        }
+      }
     }
 
     setVisible(shouldShowShell(state));

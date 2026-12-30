@@ -3,10 +3,20 @@ import { getHostText } from "../i18n/hostText.js";
 import { renderUiIcon } from "./gameGlyphs.js";
 import { escapeHtml } from "./escapeHtml.js";
 
+export interface LocalHotspotInfo {
+  ssid: string;
+  password: string;
+  mode: "mobile" | "offline";
+  maxClients: number;
+}
+
 export interface RailOptions {
   roomCode: string;
   joinUrl: string;
   qrDataUrl: string | null;
+  hotspot?: LocalHotspotInfo | null;
+  wifiQrDataUrl?: string | null;
+  qrTab?: "wifi" | "game";
   players: readonly PlayerSnapshot[];
   language: SupportedLanguage;
   canKick: boolean;
@@ -116,15 +126,73 @@ function renderPlayer(player: PlayerSnapshot, options: RailOptions): string {
 
 export function renderRoomCard(options: RailOptions): string {
   const text = getHostText(options.language);
-  const qr = options.qrDataUrl
-    ? `<img class="opl-qr" src="${options.qrDataUrl}" alt="${escapeHtml(text.scanQr)}" />`
+  const hasWifi = Boolean(options.hotspot && options.wifiQrDataUrl);
+  const activeTab = hasWifi ? (options.qrTab ?? "wifi") : "game";
+  const showWifi = hasWifi && activeTab === "wifi";
+  const qr = showWifi
+    ? `<img class="opl-qr" src="${options.wifiQrDataUrl}" alt="${escapeHtml(text.wifiStep)}" />`
+    : options.qrDataUrl
+      ? `<img class="opl-qr" src="${options.qrDataUrl}" alt="${escapeHtml(text.scanQr)}" />`
+      : "";
+  const tabs = hasWifi
+    ? `<div class="opl-qr-tabs" role="tablist">
+        <button type="button" class="opl-qr-tab" data-action="qr-tab" data-tab="wifi" role="tab" aria-selected="${activeTab === "wifi" ? "true" : "false"}">${escapeHtml(text.wifiStep)}</button>
+        <button type="button" class="opl-qr-tab" data-action="qr-tab" data-tab="game" role="tab" aria-selected="${activeTab === "game" ? "true" : "false"}">${escapeHtml(text.gameStep)}</button>
+      </div>`
+    : "";
+  const wifiMeta = showWifi && options.hotspot
+    ? `<p class="opl-wifi-meta"><strong>${escapeHtml(options.hotspot.ssid)}</strong><br />${escapeHtml(text.wifiPasswordLabel)}: <code>${escapeHtml(options.hotspot.password)}</code></p>`
+    : "";
+  const expandButton = hasWifi
+    ? `<button type="button" class="opl-wifi-expand" data-action="open-wifi-modal">${escapeHtml(text.wifiShowLarge)}</button>`
     : "";
 
   return `
     <div class="opl-room-card">
       <p class="opl-room-label">${escapeHtml(text.roomPrefix)}</p>
       <p class="opl-room-code">${escapeHtml(options.roomCode)}</p>
+      ${tabs}
       ${qr}
+      ${wifiMeta}
+      ${expandButton}
+    </div>
+  `;
+}
+
+export function renderWifiModal(options: RailOptions): string {
+  const text = getHostText(options.language);
+  const hotspot = options.hotspot;
+  if (!hotspot || !options.wifiQrDataUrl) {
+    return "";
+  }
+
+  const wifiDetail = hotspot.mode === "offline"
+    ? text.wifiOfflineHint
+    : hotspot.maxClients > 0
+      ? text.wifiMobileLimit(hotspot.maxClients)
+      : "";
+
+  return `
+    <div class="opl-wifi-modal-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(text.wifiTitle)}">
+      <div class="opl-wifi-modal-head">
+        <h2>${escapeHtml(text.wifiTitle)}</h2>
+        <button type="button" class="opl-back" data-action="close-wifi-modal">${escapeHtml(text.wifiClose)}</button>
+      </div>
+      <div class="opl-wifi-modal-grid">
+        <div class="opl-wifi-modal-col">
+          <p class="opl-wifi-modal-step">${escapeHtml(text.wifiStep)}</p>
+          <img class="opl-qr opl-qr-large" src="${options.wifiQrDataUrl}" alt="${escapeHtml(text.wifiStep)}" />
+          <p class="opl-wifi-modal-info"><strong>${escapeHtml(hotspot.ssid)}</strong></p>
+          <p class="opl-wifi-modal-info">${escapeHtml(text.wifiPasswordLabel)}: <code>${escapeHtml(hotspot.password)}</code></p>
+          ${wifiDetail ? `<p class="opl-wifi-modal-note">${escapeHtml(wifiDetail)}</p>` : ""}
+        </div>
+        <div class="opl-wifi-modal-col">
+          <p class="opl-wifi-modal-step">${escapeHtml(text.gameStep)}</p>
+          ${options.qrDataUrl ? `<img class="opl-qr opl-qr-large" src="${options.qrDataUrl}" alt="${escapeHtml(text.scanQr)}" />` : ""}
+          <p class="opl-wifi-modal-code">${escapeHtml(options.roomCode)}</p>
+          <p class="opl-wifi-modal-note">${escapeHtml(options.joinUrl)}</p>
+        </div>
+      </div>
     </div>
   `;
 }

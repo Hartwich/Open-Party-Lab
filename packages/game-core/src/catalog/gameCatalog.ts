@@ -4,6 +4,8 @@ import type { LocalizedGameText } from "../i18n/text.js";
 
 export const gameCatalog: readonly GameManifest[] = [];
 
+const localizedManifestCache = new WeakMap<GameManifest, Map<SupportedLanguage, GameManifest>>();
+
 export function listGameCatalog(): GameManifest[] {
   return [...gameCatalog];
 }
@@ -19,11 +21,22 @@ export function localizeGameManifest(
   const translations = manifest.translations;
   if (!translations) return manifest;
 
+  let byLanguage = localizedManifestCache.get(manifest);
+  if (!byLanguage) {
+    byLanguage = new Map<SupportedLanguage, GameManifest>();
+    localizedManifestCache.set(manifest, byLanguage);
+  }
+
+  const cached = byLanguage.get(language);
+  if (cached) return cached;
+
   const legacyLanguage = language === "de" ? "de" : "en";
   const fallback = translations[legacyLanguage] ?? translations.de;
   const base = fallback ? applyGameText(manifest, fallback) : manifest;
   const text = language === legacyLanguage ? undefined : translations[language];
-  return text ? applyGameText(base, text) : base;
+  const localized = text ? applyGameText(base, text) : base;
+  byLanguage.set(language, localized);
+  return localized;
 }
 
 function applyGameText(manifest: GameManifest, text: LocalizedGameText): GameManifest {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   canManagePlayerRoster,
   type JoinRoomRequest,
@@ -213,17 +214,56 @@ export class PlayerManager {
     };
   }
 
+  markPlayerRecovered(
+    room: RoomRecord,
+    playerId: string,
+    socketId: string
+  ): PlayerRecord | null {
+    const player = this.playerStore.get(room, playerId);
+    if (!player) {
+      return null;
+    }
+
+    this.presenceTracker.markConnected(player, socketId);
+    this.reconnectService.attachSocket(player.reconnectToken, socketId);
+    return player;
+  }
+
+  setPlayerAvatar(player: PlayerRecord, dataUrl: string | null): void {
+    player.avatar = dataUrl;
+    if (!dataUrl) {
+      player.avatarBytes = null;
+      player.avatarVersion = null;
+      return;
+    }
+
+    const prefix = "data:image/jpeg;base64,";
+    if (!dataUrl.startsWith(prefix)) {
+      player.avatarBytes = null;
+      player.avatarVersion = null;
+      return;
+    }
+
+    const bytes = Buffer.from(dataUrl.slice(prefix.length), "base64");
+    player.avatarBytes = bytes;
+    player.avatarVersion = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+  }
+
   expireDisconnectedPlayers(room: RoomRecord): boolean {
     return this.presenceTracker.expireGraceWindows(room);
   }
 
-  toSnapshot(player: PlayerRecord): PlayerSnapshot {
+  toSnapshot(player: PlayerRecord, roomCode?: string): PlayerSnapshot {
     const setupSelections = Object.assign({}, ...Object.values(player.setupSelectionsByGameId ?? {}));
+    const avatar =
+      player.avatarVersion && roomCode
+        ? `/rooms/${roomCode}/avatars/${player.id}?v=${player.avatarVersion}`
+        : player.avatar ?? null;
 
     return {
       id: player.id,
       name: player.name,
-      avatar: player.avatar ?? null,
+      avatar,
       color: player.color,
       selectedCharacterId: player.selectedCharacterId,
       selectedCharacterName: null,

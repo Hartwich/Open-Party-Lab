@@ -75,11 +75,12 @@ function hasMeaningfulVectorChange(previous: Vector2, next: Vector2): boolean {
 export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
   const text = getControllerText(model.language).inputs;
   const padRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLDivElement | null>(null);
+  const thumbOffsetRef = useRef({ x: 0, y: 0, active: false });
   const activePointerIdRef = useRef<number | null>(null);
   const lastVectorRef = useRef<Vector2>({ moveX: 0, moveY: 0 });
   const onMoveChangeRef = useRef(model.onMoveChange);
   const holdRepeatRef = useRef<number | null>(null);
-  const [thumbOffset, setThumbOffset] = useState({ x: 0, y: 0, active: false });
   const [isLandscape, setIsLandscape] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth > window.innerHeight : false
   );
@@ -122,6 +123,23 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
         ? "clamp(150px, min(43vw, 50dvh), 300px)"
         : "min(34vw, 180px)";
 
+  const applyThumbVisual = (x: number, y: number, active: boolean): void => {
+    thumbOffsetRef.current = { x, y, active };
+    const knob = thumbRef.current;
+    if (!knob) {
+      return;
+    }
+    knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+    knob.style.transition = activePointerIdRef.current === null
+      ? "transform 100ms ease-out, box-shadow 140ms ease-out"
+      : "none";
+  };
+
+  useEffect(() => {
+    const current = thumbOffsetRef.current;
+    applyThumbVisual(current.x, current.y, current.active);
+  }, [isLandscape, responsivePad]);
+
   useEffect(() => {
     onMoveChangeRef.current = model.onMoveChange;
   }, [model.onMoveChange]);
@@ -129,7 +147,7 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
   useEffect(() => {
     activePointerIdRef.current = null;
     stopHoldRepeat();
-    setThumbOffset({ x: 0, y: 0, active: false });
+    applyThumbVisual(0, 0, false);
 
     if (lastVectorRef.current.moveX !== 0 || lastVectorRef.current.moveY !== 0) {
       lastVectorRef.current = { moveX: 0, moveY: 0 };
@@ -183,7 +201,7 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
   function resetStick(): void {
     activePointerIdRef.current = null;
     stopHoldRepeat();
-    setThumbOffset({ x: 0, y: 0, active: false });
+    applyThumbVisual(0, 0, false);
 
     if (lastVectorRef.current.moveX !== 0 || lastVectorRef.current.moveY !== 0) {
       lastVectorRef.current = { moveX: 0, moveY: 0 };
@@ -211,11 +229,11 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
     const knobX = displayVector.moveX * maxDistance;
     const knobY = displayVector.moveY * maxDistance;
 
-    setThumbOffset({
-      x: knobX,
-      y: knobY,
-      active: displayVector.moveX !== 0 || displayVector.moveY !== 0
-    });
+    applyThumbVisual(
+      knobX,
+      knobY,
+      displayVector.moveX !== 0 || displayVector.moveY !== 0
+    );
     emitMove(nextVector);
   }
 
@@ -409,20 +427,20 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
           }}
         />
         <div
+          ref={thumbRef}
           style={{
             position: "absolute",
             left: "50%",
             top: "50%",
             width: "28%",
             aspectRatio: "1 / 1",
-            transform: `translate(calc(-50% + ${thumbOffset.x}px), calc(-50% + ${thumbOffset.y}px))`,
+            transform: "translate(-50%, -50%)",
+            willChange: "transform",
             borderRadius: "999px",
             background: model.disabled
               ? "linear-gradient(180deg, color-mix(in srgb, var(--line-strong) 86%, transparent) 0%, color-mix(in srgb, var(--surface-raised) 96%, transparent) 100%)"
               : `linear-gradient(180deg, ${accent} 0%, color-mix(in srgb, ${accent} 62%, #020617) 100%)`,
-            boxShadow: thumbOffset.active
-              ? `0 14px 32px color-mix(in srgb, ${accent} 44%, transparent)`
-              : "0 10px 24px color-mix(in srgb, var(--surface) 32%, transparent)",
+            boxShadow: "0 10px 24px color-mix(in srgb, var(--surface) 32%, transparent)",
             border: "1px solid rgba(255,255,255,0.28)",
             display: "grid",
             placeItems: "center",
@@ -431,7 +449,7 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
             letterSpacing: "0.08em",
             fontSize: "0.85rem",
             textShadow: "0 2px 6px rgba(0,0,0,0.45)",
-            transition: activePointerIdRef.current === null ? "transform 100ms ease-out, box-shadow 140ms ease-out" : "none"
+            transition: "transform 100ms ease-out, box-shadow 140ms ease-out"
           }}
         >
           {model.centerLabel ?? text.move}
@@ -635,20 +653,20 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
               }}
             />
             <div
+              ref={thumbRef}
               style={{
                 position: "absolute",
                 left: "50%",
                 top: "50%",
                 width: "26%",
                 aspectRatio: "1 / 1",
-                transform: `translate(calc(-50% + ${thumbOffset.x}px), calc(-50% + ${thumbOffset.y}px))`,
+                transform: "translate(-50%, -50%)",
+                willChange: "transform",
                 borderRadius: "999px",
                 background: model.disabled
                   ? "linear-gradient(180deg, color-mix(in srgb, var(--line-strong) 86%, transparent) 0%, color-mix(in srgb, var(--surface-raised) 96%, transparent) 100%)"
                   : `linear-gradient(180deg, ${model.accentColor ?? "var(--accent)"} 0%, color-mix(in srgb, var(--accent-strong) 92%, transparent) 100%)`,
-                boxShadow: thumbOffset.active
-                  ? "0 14px 30px color-mix(in srgb, var(--accent-strong) 35%, transparent)"
-                  : "0 10px 24px color-mix(in srgb, var(--surface) 28%, transparent)",
+                boxShadow: "0 10px 24px color-mix(in srgb, var(--surface) 28%, transparent)",
                 border: "1px solid color-mix(in srgb, var(--ink-soft) 22%, transparent)",
                 display: "grid",
                 placeItems: "center",
@@ -656,7 +674,7 @@ export function VirtualJoystickLayout({ model }: VirtualJoystickLayoutProps) {
                 fontWeight: 900,
                 letterSpacing: "0.08em",
                 fontSize: "0.72rem",
-                transition: activePointerIdRef.current === null ? "transform 100ms ease-out, box-shadow 140ms ease-out" : "none"
+                transition: "transform 100ms ease-out, box-shadow 140ms ease-out"
               }}
             >
               {minimal ? null : model.centerLabel ?? text.move}

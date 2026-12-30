@@ -139,6 +139,17 @@ export interface HostText {
   roomExpiryExtending: string;
   roomExpiryExtended: string;
   roomExpiryCountdown: (time: string) => string;
+  wifiTitle: string;
+  wifiStep: string;
+  gameStep: string;
+  wifiPasswordLabel: string;
+  wifiShowLarge: string;
+  wifiOfflineHint: string;
+  wifiMobileLimit: (max: number) => string;
+  wifiClose: string;
+  autoHostFirstLabel: string;
+  hostToastPhoneDriving: (name: string) => string;
+  hostToastScreenDriving: string;
 }
 
 const hostText = {
@@ -165,6 +176,17 @@ const hostText = {
     roomExpiryExtending: "Verlaengere...",
     roomExpiryExtended: "Raum um eine Stunde verlängert.",
     roomExpiryCountdown: (time: string) => `Dieser Raum wird in ${time} geschlossen.`,
+    wifiTitle: "WLAN & Beitreten",
+    wifiStep: "1. WLAN",
+    gameStep: "2. Spiel",
+    wifiPasswordLabel: "Passwort",
+    wifiShowLarge: "WLAN + Spiel groß",
+    wifiOfflineHint: "Kein Internet — falls das Handy fragt, „Verbunden bleiben“ wählen.",
+    wifiMobileLimit: (max: number) => `Windows-Hotspot-Limit: ${max} Geräte`,
+    wifiClose: "Schliessen",
+    autoHostFirstLabel: "Erster Spieler steuert",
+    hostToastPhoneDriving: (name: string) => `${name} steuert`,
+    hostToastScreenDriving: "Bildschirm steuert",
     roundPausedTitle: "Runde angehalten",
     roundPausedByPlayer: (name: string) => `${name} hat das Host-Menue geoeffnet.`,
     roundPausedByScreen: "Das Host-Menue ist geoeffnet.",
@@ -291,6 +313,17 @@ const hostText = {
     roomExpiryExtending: "Extending...",
     roomExpiryExtended: "Room extended by one hour.",
     roomExpiryCountdown: (time: string) => `This room will close in ${time}.`,
+    wifiTitle: "Wi-Fi & Join",
+    wifiStep: "1. Wi-Fi",
+    gameStep: "2. Game",
+    wifiPasswordLabel: "Password",
+    wifiShowLarge: "Wi-Fi + Game large",
+    wifiOfflineHint: "No internet — if your phone warns, choose \"Stay connected\".",
+    wifiMobileLimit: (max: number) => `Windows hotspot limit: ${max} devices`,
+    wifiClose: "Close",
+    autoHostFirstLabel: "First player drives",
+    hostToastPhoneDriving: (name: string) => `${name} is driving`,
+    hostToastScreenDriving: "Screen in control",
     roundPausedTitle: "Round paused",
     roundPausedByPlayer: (name: string) => `${name} opened the host menu.`,
     roundPausedByScreen: "The host menu is open.",

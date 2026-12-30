@@ -52,7 +52,8 @@ export function SymboljagdLayout({ model }: { model: CardHandLayoutModel }) {
             const enabled = Boolean(choice && card.playable && !model.disabled);
             return (
               <button key={`${card.cardId}-${symbol}`} type="button" aria-label={choice?.label ?? (text.picture)} disabled={!enabled}
-                onClick={() => { if (!choice) return; haptics.tap(18); model.onPlayCard(card.cardId, choice.id); }}
+                onPointerDown={(event) => { if (!enabled || !choice || event.button > 0) return; event.preventDefault(); haptics.tap(18); model.onPlayCard(card.cardId, choice.id); }}
+                onClick={(event) => { if (event.detail !== 0 || !enabled || !choice) return; haptics.tap(18); model.onPlayCard(card.cardId, choice.id); }}
                 style={{ position: "absolute", left: `${cx}%`, top: `${cy}%`, transform: "translate(-50%, -50%)", width: `min(${size}cqw, ${size}cqh)`, aspectRatio: "1", display: "grid", placeItems: "center", padding: 2, border: 0, borderRadius: 8, background: "transparent", cursor: enabled ? "pointer" : "default", filter: enabled ? "drop-shadow(0 2px 3px #392e2020)" : "none", WebkitTapHighlightColor: "transparent" }}>
                 <SymbolImage symbolId={symbol} />
               </button>

@@ -3,11 +3,20 @@ import type { ButtonHTMLAttributes, PropsWithChildren } from "react";
 export function BigButton({
   children,
   style,
+  onClick,
   ...buttonProps
 }: PropsWithChildren<ButtonHTMLAttributes<HTMLButtonElement>>) {
   return (
     <button
       {...buttonProps}
+      onClick={(event) => {
+        try {
+          navigator.vibrate?.(15);
+        } catch {
+          // Haptics are optional.
+        }
+        onClick?.(event);
+      }}
       style={{
         width: "100%",
         minHeight: 220,

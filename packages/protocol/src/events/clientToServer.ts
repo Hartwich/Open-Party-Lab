@@ -158,6 +158,24 @@ export interface HostControlReleaseRequest {
   roomCode: string;
 }
 
+export interface HostControlCancelRequest {
+  roomCode: string;
+}
+
+export interface HostControlTransferRequest {
+  roomCode: string;
+  targetPlayerId: string;
+}
+
+export interface RoomHostPreferencesRequest {
+  roomCode: string;
+  autoHostFirstPlayer?: boolean;
+  musicVolume?: number;
+  sfxVolume?: number;
+  wifiQrAvailable?: boolean;
+  wifiModalOpen?: boolean;
+}
+
 export interface HostControlSuccess {
   room: RoomSnapshot;
 }
@@ -242,6 +260,18 @@ export interface ClientToServerEvents {
   ) => void;
   "host-control:release": (
     payload: HostControlReleaseRequest,
+    ack: (result: AckResult<HostControlSuccess>) => void
+  ) => void;
+  "host-control:cancel": (
+    payload: HostControlCancelRequest,
+    ack: (result: AckResult<HostControlSuccess>) => void
+  ) => void;
+  "host-control:transfer": (
+    payload: HostControlTransferRequest,
+    ack: (result: AckResult<HostControlSuccess>) => void
+  ) => void;
+  "room:set-host-preferences": (
+    payload: RoomHostPreferencesRequest,
     ack: (result: AckResult<HostControlSuccess>) => void
   ) => void;
   "game:select": (payload: GameSelectRequest) => void;

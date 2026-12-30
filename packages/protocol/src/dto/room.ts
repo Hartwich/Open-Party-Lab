@@ -29,6 +29,14 @@ export interface RoundSummary {
   message?: string;
 }
 
+export interface HostPreferencesSnapshot {
+  autoHostFirstPlayer: boolean;
+  musicVolume: number;
+  sfxVolume: number;
+  wifiQrAvailable: boolean;
+  wifiModalOpen: boolean;
+}
+
 export interface RoomSnapshot {
   code: string;
   createdAt: number;
@@ -41,6 +49,8 @@ export interface RoomSnapshot {
   hostConnected: boolean;
   /** Who is currently allowed to drive the room. */
   hostControl: HostControlSnapshot;
+  /** Room-scoped TV/audio/QR/auto-host preferences mirrored to the controlling phone. */
+  hostPreferences?: HostPreferencesSnapshot;
   lifecycle: RoomLifecycle;
   /**
    * The round is held: the simulation and every phase timer stand still.

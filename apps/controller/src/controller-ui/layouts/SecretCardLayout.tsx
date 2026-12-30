@@ -5,19 +5,21 @@ import { ReadyPanel } from "../common/ReadyPanel.js";
 import "./secretCardLayout.css";
 
 function SecretCardTimer({
-  duration, remaining, preview
+  duration, remaining, preview, paused
 }: {
   duration: number;
   remaining: number;
   preview: boolean;
+  paused: boolean;
 }) {
   const [left, setLeft] = useState(remaining);
   useEffect(() => {
-    const deadline = performance.now() + remaining;
     setLeft(remaining);
+    if (paused) return undefined;
+    const deadline = performance.now() + remaining;
     const handle = window.setInterval(() => setLeft(Math.max(0, deadline - performance.now())), 100);
     return () => window.clearInterval(handle);
-  }, [remaining]);
+  }, [remaining, paused]);
 
   const progress = `${Math.min(1, left / Math.max(1, duration))}turn`;
   const tone = preview ? "preview" : left <= 10_000 ? "urgent" : "active";
@@ -45,7 +47,8 @@ export function SecretCardLayout({ model }: { model: SecretCardLayoutModel }) {
         </div>
         {remaining != null ? (
           <SecretCardTimer key={preview ? "preview" : "turn"} preview={preview}
-            remaining={remaining} duration={preview ? 4000 : model.timer?.durationMs ?? remaining} />
+            remaining={remaining} duration={preview ? 4000 : model.timer?.durationMs ?? remaining}
+            paused={Boolean(model.disabled)} />
         ) : null}
       </header>
 

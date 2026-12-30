@@ -1,4 +1,4 @@
-import { isLobbyFieldVisible, type AvailableGameDto } from "@open-party-lab/protocol";
+import { isLobbyFieldVisible, type AvailableGameDto, type SupportedLanguage } from "@open-party-lab/protocol";
 
 type LobbyField = NonNullable<AvailableGameDto["lobbySetup"]>["fields"][number];
 type SettingsMap = Record<string, string | number | boolean>;
@@ -9,6 +9,8 @@ export interface LobbySetupControlsProps {
   settings: SettingsMap;
   /** Frozen while a round runs, mirroring the shared screen. */
   disabled: boolean;
+  language?: SupportedLanguage;
+  rulesLabel?: string;
   onHostAction: (gameId: string, action: unknown) => void;
 }
 
@@ -89,15 +91,24 @@ function SelectField({
   field,
   value,
   disabled,
+  language,
+  rulesLabel,
   onHostAction
 }: {
   game: AvailableGameDto;
   field: LobbyField & { kind: "select" };
   value: unknown;
   disabled: boolean;
+  language?: SupportedLanguage;
+  rulesLabel?: string;
   onHostAction: LobbySetupControlsProps["onHostAction"];
 }) {
   const current = String(value);
+  const selectedOption = field.options.find((option) => option.id === current);
+  const rules =
+    (language ? selectedOption?.rules?.[language] : undefined) ??
+    selectedOption?.rules?.en ??
+    selectedOption?.rules?.de;
 
   return (
     <div style={{ display: "grid", gap: 7 }}>
@@ -137,6 +148,32 @@ function SelectField({
           );
         })}
       </div>
+      {rules?.length ? (
+        <details
+          style={{
+            padding: "8px 10px",
+            borderRadius: 10,
+            border: "1px solid var(--line)",
+            background: "var(--surface)",
+            fontSize: ".82rem",
+            lineHeight: 1.45
+          }}
+        >
+          <summary style={{ cursor: "pointer", fontWeight: 700 }}>
+            {rulesLabel ?? "Rules"}
+          </summary>
+          {rules.map((section) => (
+            <section key={section.title} style={{ marginTop: 8 }}>
+              <h4 style={{ margin: "0 0 4px", fontSize: ".82rem" }}>{section.title}</h4>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {section.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </details>
+      ) : null}
       {field.description ? <p style={hintStyle}>{field.description}</p> : null}
     </div>
   );
@@ -276,6 +313,8 @@ export function LobbySetupControls({
   shuffleLabel,
   settings,
   disabled,
+  language,
+  rulesLabel,
   onHostAction
 }: LobbySetupControlsProps) {
   const setup = game.lobbySetup;
@@ -308,6 +347,8 @@ export function LobbySetupControls({
                 field={field}
                 value={value}
                 disabled={disabled}
+                language={language}
+                rulesLabel={rulesLabel}
                 onHostAction={onHostAction}
               />
             );

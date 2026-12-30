@@ -636,7 +636,7 @@ export interface DrawingGuessFeedModel {
 }
 
 export interface DrawingGuessLayoutModel {
-  turnActions?: Array<{ id: string; label: string; disabled?: boolean; onPress: () => void }>;
+  turnActions?: Array<{ id: string; label: string; remaining?: number; disabled?: boolean; onPress: () => void }>;
   turnStatus?: string;
   turnDeadline?: number;
   getServerTime?: () => number;
@@ -657,9 +657,10 @@ export interface DrawingGuessLayoutModel {
   strokes: DrawingGuessStrokeModel[];
   guessFeed: DrawingGuessFeedModel[];
   winnerName?: string;
-  onDrawStart: (x: number, y: number, clientStrokeId?: string) => void;
+  onDrawStart: (x: number, y: number, clientStrokeId?: string, aspectRatio?: number) => void;
   onDrawMove: (x: number, y: number) => void;
   onDrawEnd: () => void;
+  onUndoDrawing?: () => void;
   onClearDrawing: () => void;
   onSelectColor?: (color: string) => void;
   onSetCanvasAspect: (aspectRatio: number) => void;
@@ -876,7 +877,14 @@ export interface DungeonPartyLayoutModel {
 }
 
 export interface SocialPartyLayoutModel {
+  turnPanel?: {
+    team?: string; actor?: string; discipline?: number; disciplines: string[];
+    icon: "check" | "trophy" | "lock" | "time" | "play" | "talk" | "eye";
+    counter?: string; counterLabel: string; duration?: number;
+    standings?: Array<{ id: string; label: string; score: number; self: boolean }>;
+  };
   privateTextList?: {
+    onEdit?: () => void;
     values: string[]; count: number; maxLength: number; submitted: boolean;
     onSave: (values: string[], submit: boolean) => void;
   };

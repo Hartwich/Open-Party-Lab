@@ -33,6 +33,9 @@ const messages = {
     hostControlScreenOnly: "Nur der Bildschirm kann Uebernahme-Anfragen beantworten.",
     hostControlNoRequest: "Es liegt keine Uebernahme-Anfrage vor.",
     hostControlReleaseForbidden: "Nur der Bildschirm oder der aktuelle Halter kann die Steuerung zurueckgeben.",
+    hostControlTransferForbidden: "Nur der Bildschirm oder der aktuelle Halter kann die Steuerung uebergeben.",
+    hostControlTargetOffline: "Dieser Spieler ist aktuell nicht verbunden.",
+    hostPreferencesForbidden: "Nur der Host kann diese Einstellungen aendern.",
   },
   "en": {
     roomNotFound: "Room not found.",
@@ -66,6 +69,9 @@ const messages = {
     hostControlScreenOnly: "Only the shared screen can answer takeover requests.",
     hostControlNoRequest: "There is no pending takeover request.",
     hostControlReleaseForbidden: "Only the shared screen or the current holder can hand control back.",
+    hostControlTransferForbidden: "Only the shared screen or the current holder can transfer control.",
+    hostControlTargetOffline: "That player is currently offline.",
+    hostPreferencesForbidden: "Only the host can change these settings.",
   },
   "es": {
     roomNotFound: "No se encontró la sala.",
@@ -99,6 +105,9 @@ const messages = {
     hostControlScreenOnly: "Solo la pantalla del anfitrión puede responder a la solicitud.",
     hostControlNoRequest: "No hay solicitudes de control pendientes.",
     hostControlReleaseForbidden: "Solo el anfitrión o quien tiene el control puede devolverlo.",
+    hostControlTransferForbidden: "Solo el anfitrión o quien tiene el control puede transferirlo.",
+    hostControlTargetOffline: "Ese jugador no está conectado.",
+    hostPreferencesForbidden: "Solo el anfitrión puede cambiar estos ajustes.",
   },
   "fr": {
     roomNotFound: "Salle introuvable.",
@@ -132,6 +141,9 @@ const messages = {
     hostControlScreenOnly: "Seul l’écran de l’hôte peut répondre à la demande.",
     hostControlNoRequest: "Aucune demande de transfert n’est en attente.",
     hostControlReleaseForbidden: "Seuls l’hôte et la personne aux commandes peuvent rendre les commandes.",
+    hostControlTransferForbidden: "Seuls l’hôte et la personne aux commandes peuvent les transférer.",
+    hostControlTargetOffline: "Ce joueur n’est pas connecté.",
+    hostPreferencesForbidden: "Seul l’hôte peut modifier ces réglages.",
   },
   "pt-BR": {
     roomNotFound: "Sala não encontrada.",
@@ -165,6 +177,9 @@ const messages = {
     hostControlScreenOnly: "Só a tela do anfitrião pode responder à solicitação.",
     hostControlNoRequest: "Não há solicitação de controle pendente.",
     hostControlReleaseForbidden: "Só o anfitrião ou quem está no controle pode devolvê-lo.",
+    hostControlTransferForbidden: "Só o anfitrião ou quem está no controle pode transferi-lo.",
+    hostControlTargetOffline: "Esse jogador não está conectado.",
+    hostPreferencesForbidden: "Só o anfitrião pode alterar essas configurações.",
   },
 };
 

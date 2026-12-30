@@ -6,7 +6,7 @@ export default defineConfig({
     ? { "import.meta.env.VITE_SERVER_URL": "undefined" }
     : undefined,
   resolve: {
-    dedupe: ["phaser", "@open-party-lab/game-core", "@open-party-lab/protocol"],
+    dedupe: ["phaser", "three", "@open-party-lab/game-core", "@open-party-lab/protocol"],
     alias: {
       "@open-party-lab/protocol": fileURLToPath(
         new URL("../../packages/protocol/src/index.ts", import.meta.url)
@@ -29,6 +29,10 @@ export default defineConfig({
             return "phaser";
           }
 
+          if (normalizedId.includes("/node_modules/three/")) {
+            return "three";
+          }
+
           if (normalizedId.includes("/node_modules/socket.io-client/")) {
             return "socket-io";
           }
@@ -37,13 +41,9 @@ export default defineConfig({
             return "qrcode";
           }
 
-          if (normalizedId.includes("/src/games/.generated/")) {
-            return "game-external";
-          }
-
           const gameMatch = normalizedId.match(/\/src\/games\/([^/]+)\//);
 
-          if (gameMatch) {
+          if (gameMatch && gameMatch[1] !== ".generated") {
             return `game-${gameMatch[1]}`;
           }
 

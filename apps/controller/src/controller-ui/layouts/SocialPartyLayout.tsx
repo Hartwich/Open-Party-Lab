@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { getPartyLayoutText, type PartyLayoutText } from "../../i18n/partyLayoutText.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { TurnIcon } from "./TurnIcon.js";
+import "./turnPanel.css";
 import type { SocialPartyLayoutModel } from "./models.js";
 import { compressPartyImage, encodePartyCanvas, SocialPartyMediaError } from "./socialPartyMedia.js";
 
@@ -11,18 +13,33 @@ const INK = ["#352436", "#ed715e", "#399b91", "#e6b33e", "#657db5"];
 function PrivateTextList({ model, text }: { model: NonNullable<SocialPartyLayoutModel["privateTextList"]>; text: PartyLayoutText }) {
   const [values, setValues] = useState(() => Array.from({ length: model.count }, (_, index) => model.values[index] ?? ""));
   const normalized = values.map((value) => value.trim().replace(/\s+/g, " "));
-  const unique = new Set(normalized.map((value) => value.toLocaleLowerCase()));
-  const valid = normalized.every((value) => value.length > 0 && value.length <= model.maxLength) && unique.size === model.count;
+  const keys = normalized.map((value) => value.toLocaleLowerCase());
+  const duplicates = new Set(keys.filter((value, i) => value && keys.indexOf(value) !== i));
+  const valid = normalized.every(Boolean) && !duplicates.size;
+  if (model.submitted && model.onEdit) return <button className="turn-secondary" onClick={model.onEdit}>
+    <TurnIcon name="edit" />{text.updateWords}
+  </button>;
   return <form className="sp-actions" onSubmit={(event) => { event.preventDefault(); if (valid) model.onSave(values, true); }}>
-    {values.map((value, index) => <label key={index} className="sp-actions" style={{ gap: 4 }}>
-      <span className="sp-caption">{text.word} {index + 1}</span>
-      <input className="sp-field" value={value} maxLength={model.maxLength} autoComplete="off"
-        onChange={(event) => setValues((old) => old.map((entry, position) => position === index ? event.target.value : entry))}
-        onBlur={() => model.onSave(values, false)} />
-    </label>)}
-    {unique.size !== model.count && normalized.some(Boolean) ? <p role="status" className="sp-caption">{text.uniqueWords}</p> : null}
-    <button type="submit" className="sp-choice" disabled={!valid}>{model.submitted ? (text.updateWords) : (text.submitWords)}</button>
-    <p className="sp-caption" role="status">{model.submitted ? (text.wordsSubmitted) : (text.privateWords)}</p>
+    {values.map((value, index) => {
+      const label = `${text.word} ${index + 1}`;
+      const last = index === values.length - 1;
+      return <input key={index} className="sp-field" aria-label={label} placeholder={label} value={value}
+        maxLength={model.maxLength} autoComplete="off" enterKeyHint={last ? "done" : "next"}
+        aria-invalid={duplicates.has(keys[index])}
+        onKeyDown={(event) => {
+          if (!last && event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            (event.currentTarget.nextElementSibling as HTMLInputElement)?.focus();
+          }
+        }}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          setValues((old) => old.map((entry, position) => position === index ? value : entry));
+        }}
+        onBlur={() => model.onSave(values, false)} />;
+    })}
+    {duplicates.size > 0 && <p role="status" className="sp-caption">{text.uniqueWords}</p>}
+    <button type="submit" className="turn-primary" disabled={!valid}><TurnIcon name="check" />{text.submitWords}</button>
   </form>;
 }
 
@@ -61,10 +78,77 @@ function PhotoPicker({ text, selfie = false, compact = false, disabled, onImage 
   </div>;
 }
 
+function TurnReview({ model, text }: Props & { text: PartyLayoutText }) {
+  return model.review && <section className="sp-actions" aria-label={model.review.title}>
+      {!model.turnPanel && <h2 style={{ fontSize: 22, margin: "8px 0" }}>{model.review.title}</h2>}
+      {model.review.entries.map((entry) => <label key={entry.id} style={{ display: "grid", gap: 8, borderBottom: "1px solid #dfd2c5", padding: "8px 0 14px", font: "600 16px system-ui, sans-serif" }}>
+        <span>{entry.label}</span>
+        {model.review?.editable ? <select aria-label={`${text.assign}: ${entry.label}`} value={entry.selectedId} onChange={(event) => model.review?.onAssign(entry.id, event.currentTarget.value)} style={{ minHeight: 48, width: "100%", minWidth: 0, padding: 10, borderRadius: 8, font: "inherit", background: "#fffdf8", color: "#39283c", border: "1px solid #c7b7cc" }}>
+          <option value="">{model.review.unassignedLabel}</option>
+          {model.review.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select> : <span>{model.review?.options.find((option) => option.id === entry.selectedId)?.label ?? model.review?.unassignedLabel}</span>}
+        {entry.note && !entry.selectedId && <small>{entry.note}</small>}
+      </label>)}
+    </section>;
+}
+
+function TurnPanel({ model }: Props) {
+  const panel = model.turnPanel!;
+  const text = getPartyLayoutText(model.language);
+  const [visible, setVisible] = useState(true);
+  const step = panel.discipline;
+  const list = model.review || panel.standings || model.privateTextList;
+  return <main className="turn-panel" aria-label={model.title}>
+    <header>
+      {panel.team && <b>{panel.team}</b>}
+      {model.score !== undefined && <span aria-label={`${model.score} ${text.points}`}><TurnIcon name="trophy" size={18} />{model.score}</span>}
+      {panel.counter && <span aria-label={`${panel.counter} ${panel.counterLabel}`}><TurnIcon name={model.privateTextList ? "people" : "cards"} size={18} />{panel.counter}</span>}
+    </header>
+    {step !== undefined && <div className="turn-track">
+      <div aria-hidden="true">{panel.disciplines.map((name, i) => <i key={name} data-active={i <= step} />)}</div>
+      <b>{step + 1}/{panel.disciplines.length} · {panel.disciplines[step]}</b>
+      {model.deadline !== undefined ? <RoundTimer deadline={model.deadline} text={text} getServerTime={model.getServerTime} />
+        : panel.duration && <span><TurnIcon name="time" size={18} />{panel.duration} s</span>}
+    </div>}
+    <section className={list ? "turn-list" : "turn-focus"}>
+      {model.secret ? <button className="turn-card" type="button" aria-expanded={visible}
+        aria-label={visible ? `${model.secret.term} · ${text.hide}` : text.reveal} title={visible ? text.hide : text.reveal} onClick={() => setVisible(!visible)}>
+        <TurnIcon name={visible ? "hide" : "eye"} />
+        <strong className={visible && model.secret.term.length > 22 ? "long-word" : undefined}>{visible ? model.secret.term : text.reveal}</strong>
+      </button> : <>
+        <div className="turn-role"><TurnIcon name={panel.icon} size={list ? 24 : 38} /><h1>{model.statusLabel}</h1></div>
+        {panel.actor && <b className="turn-actor"><TurnIcon name="play" size={17} />{panel.actor}</b>}
+      </>}
+      {model.helperText && <p>{model.helperText}</p>}
+      {model.privateTextList && <PrivateTextList model={model.privateTextList} text={text} />}
+      {model.review && <TurnReview model={model} text={text} />}
+      {panel.standings?.map((row, _index, rows) => <div key={row.id} className="turn-rank" data-self={row.self}>
+        <span>{rows.findIndex((other) => other.score === row.score) + 1}.</span>
+        {row.label}<b>{row.score}</b>
+      </div>)}
+      {!list && !model.secret && model.deadline && <div role="status" className="turn-result">
+        {model.feedback && <><TurnIcon name={model.feedback.term ? "check" : "skip"} />
+          <span>{model.feedback.label}{model.feedback.term && ` · ${model.feedback.term}`}</span></>}
+      </div>}
+    </section>
+    {!!model.actions?.length && <footer>{model.actions.map((action) => <button key={action.id}
+      type="button" className={action.id === "skip" ? "turn-secondary" : "turn-primary"}
+      disabled={action.disabled} onClick={action.onPress}>
+      <TurnIcon name={action.id === "skip" ? "skip" : action.id === "reveal" ? "play" : "check"} />{action.label}
+    </button>)}</footer>}
+    {model.ready && <div><ReadyPanel ready={model.ready} /></div>}
+  </main>;
+}
+
 export function SocialPartyLayout({ model }: Props) {
+  return model.turnPanel ? <TurnPanel model={model} key={model.resetKey} /> : <SocialPartyContent model={model} />;
+}
+
+function SocialPartyContent({ model }: Props) {
   const text = getPartyLayoutText(model.language);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
+  const activeStrokeRef = useRef<Stroke | null>(null);
   const photoImageRef = useRef<{ src: string; image: HTMLImageElement } | null>(null);
   const uploadIdRef = useRef(0);
   const [draft, setDraft] = useState("");
@@ -88,6 +172,8 @@ export function SocialPartyLayout({ model }: Props) {
   useEffect(() => {
     setDraft(""); setPhoto(model.basePhoto ?? null); setCanvasSize({ width: 640, height: 480 }); setStrokes([]); setImageError(null); setPhotoReady(!model.basePhoto); setUploading(false); setSending(false); setSendError(false); setShowSecret(model.secret?.initiallyVisible ?? false);
     photoImageRef.current = null;
+    activeStrokeRef.current = null;
+    drawingRef.current = false;
     uploadIdRef.current += 1;
   }, [model.resetKey, model.basePhoto, model.secret?.initiallyVisible]);
 
@@ -154,12 +240,42 @@ export function SocialPartyLayout({ model }: Props) {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)), y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) };
   };
+  const drawSegment = (prev: { x: number; y: number } | null, next: { x: number; y: number }, strokeColor: string) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const { width, height } = canvas;
+    ctx.beginPath();
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = strokeColor;
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (!prev) {
+      ctx.arc(next.x * width, next.y * height, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.moveTo(prev.x * width, prev.y * height);
+      ctx.lineTo(next.x * width, next.y * height);
+      ctx.stroke();
+    }
+  };
   const addPoint = (event: PointerEvent<HTMLCanvasElement>) => {
+    const active = activeStrokeRef.current;
+    if (!active) return;
     const p = point(event);
-    setStrokes((current) => {
-      if (!current.length || !drawingRef.current) return [...current, { color, points: [p] }];
-      const next = [...current]; next[next.length - 1] = { ...next[next.length - 1], points: [...next[next.length - 1].points, p] }; return next;
-    });
+    const prev = active.points[active.points.length - 1] ?? null;
+    if (prev && Math.hypot(p.x - prev.x, p.y - prev.y) < 0.002) return;
+    active.points.push(p);
+    drawSegment(prev, p, active.color);
+  };
+  const commitActiveStroke = () => {
+    drawingRef.current = false;
+    const active = activeStrokeRef.current;
+    activeStrokeRef.current = null;
+    if (active && active.points.length > 0) {
+      setStrokes((current) => [...current, active]);
+    }
   };
   const submitDrawing = () => {
     const canvas = canvasRef.current;
@@ -221,10 +337,10 @@ export function SocialPartyLayout({ model }: Props) {
           {INK.map((swatch) => <button type="button" key={swatch} className="sp-tool sp-color-tool" aria-label={`${text.color} ${swatch}`} aria-pressed={color === swatch} disabled={disabled} onClick={() => setColor(swatch)}><span style={{ background: swatch }} /></button>)}
           {!model.basePhoto && <PhotoPicker text={text} compact disabled={photoDisabled} onImage={(file) => { void onImage(file); }} />}
           <button className="sp-tool sp-icon-tool" type="button" aria-label={text.undo} disabled={disabled || !strokes.length} onClick={() => setStrokes((v) => v.slice(0, -1))}><ToolIcon kind="undo" /></button>
-          <button className="sp-tool sp-icon-tool" type="button" aria-label={text.clearStrokes} disabled={photoDisabled} onClick={() => { drawingRef.current = false; setStrokes([]); setImageError(null); }}><ToolIcon kind="clear" /></button>
+          <button className="sp-tool sp-icon-tool" type="button" aria-label={text.clearStrokes} disabled={photoDisabled} onClick={() => { drawingRef.current = false; activeStrokeRef.current = null; setStrokes([]); setImageError(null); }}><ToolIcon kind="clear" /></button>
         </div>
         {model.maxStrokes && <p className="sp-caption" aria-live="polite">{strokes.length} / {model.maxStrokes} {text.strokes}</p>}
-        <canvas ref={canvasRef} className="sp-canvas" width={canvasSize.width} height={canvasSize.height} style={{ aspectRatio: `${canvasSize.width}/${canvasSize.height}`, width: photo ? `min(100%, calc(max(160px, 100dvh - 280px) * ${canvasSize.width / canvasSize.height}))` : "100%" }} aria-label={text.drawingCanvas} onPointerDown={(e) => { if (photoDisabled || !photoReady || (model.maxStrokes && strokes.length >= model.maxStrokes)) return; e.currentTarget.setPointerCapture(e.pointerId); drawingRef.current = true; const p = point(e); setStrokes((current) => [...current, { color, points: [p] }]); }} onPointerMove={(e) => { if (drawingRef.current) addPoint(e); }} onPointerUp={() => { drawingRef.current = false; }} onPointerCancel={() => { drawingRef.current = false; }} />
+        <canvas ref={canvasRef} className="sp-canvas" width={canvasSize.width} height={canvasSize.height} style={{ aspectRatio: `${canvasSize.width}/${canvasSize.height}`, width: photo ? `min(100%, calc(max(160px, 100dvh - 280px) * ${canvasSize.width / canvasSize.height}))` : "100%" }} aria-label={text.drawingCanvas} onPointerDown={(e) => { if (photoDisabled || !photoReady || (model.maxStrokes && strokes.length >= model.maxStrokes)) return; e.currentTarget.setPointerCapture(e.pointerId); drawingRef.current = true; const p = point(e); activeStrokeRef.current = { color, points: [p] }; drawSegment(null, p, color); }} onPointerMove={(e) => { if (drawingRef.current) addPoint(e); }} onPointerUp={commitActiveStroke} onPointerCancel={commitActiveStroke} />
         <button style={buttonStyle} type="button" disabled={photoDisabled || model.connected === false || !strokes.length || !photoReady || (model.requirePhoto && !photo)} onClick={submitDrawing}>{sendLabel ?? (text.sendDrawing)}</button>
         </>}
       </>}
@@ -242,17 +358,7 @@ export function SocialPartyLayout({ model }: Props) {
       <span style={{ font: "700 14px system-ui, sans-serif", color: "#398f87" }}>✓ {model.feedback.label}</span>
       <strong style={{ font: "700 clamp(25px,6vw,36px)/1.15 Georgia,serif", overflowWrap: "anywhere" }}>{model.feedback.term}</strong>
     </section>}
-    {model.review && <section className="sp-actions" aria-label={model.review.title}>
-      <h2 style={{ fontSize: 22, margin: "8px 0" }}>{model.review.title}</h2>
-      {model.review.entries.map((entry) => <label key={entry.id} style={{ display: "grid", gap: 8, borderBottom: "1px solid #dfd2c5", padding: "8px 0 14px", font: "600 16px system-ui, sans-serif" }}>
-        <span>{entry.label}</span>
-        {model.review?.editable ? <select aria-label={`${text.assign}: ${entry.label}`} value={entry.selectedId} onChange={(event) => model.review?.onAssign(entry.id, event.currentTarget.value)} style={{ minHeight: 48, width: "100%", minWidth: 0, padding: 10, borderRadius: 8, font: "inherit", background: "#fffdf8", color: "#39283c", border: "1px solid #c7b7cc" }}>
-          <option value="">{model.review.unassignedLabel}</option>
-          {model.review.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-        </select> : <span>{model.review?.options.find((option) => option.id === entry.selectedId)?.label ?? model.review?.unassignedLabel}</span>}
-        {entry.note && !entry.selectedId && <small>{entry.note}</small>}
-      </label>)}
-    </section>}
+    {model.review && <TurnReview model={model} text={text} />}
     {model.actions?.length ? <section className="sp-actions">{model.actions.map((action) => <button key={action.id} type="button" style={{ ...buttonStyle, opacity: action.disabled ? 0.5 : 1 }} disabled={action.disabled} onClick={action.onPress}>{action.label}</button>)}</section> : null}
     {model.autoReady && <label className="sp-auto"><input type="checkbox" checked={model.autoReady.enabled} onChange={(event) => model.autoReady?.onChange(event.currentTarget.checked)} /><span>{text.autoReady}</span></label>}
     {model.ready && <div className="sp-ready"><ReadyPanel ready={model.ready} /></div>}

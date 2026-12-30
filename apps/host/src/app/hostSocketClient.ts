@@ -2,6 +2,7 @@ import type {
   AvailableGameDto,
   GamePatchPayload,
   GameStateEnvelope,
+  RoomHostPreferencesRequest,
   RoomSnapshot,
   ScoreboardSnapshot,
   ServerToClientEvents,
@@ -71,11 +72,12 @@ export class HostSocketClient {
   ) {
     this.socket = io(serverUrl, {
       autoConnect: false,
-      timeout: 5_000,
+      timeout: 3_500,
       reconnection: true,
       reconnectionAttempts: Infinity,
-      reconnectionDelay: 500,
-      reconnectionDelayMax: 3_000,
+      reconnectionDelay: 200,
+      reconnectionDelayMax: 1_500,
+      randomizationFactor: 0.25,
       // WebSocket straight away instead of starting on HTTP long-polling and
       // upgrading later: polling adds a request round trip per message and
       // drops volatile packets while a request is in flight. Polling stays as
@@ -101,6 +103,11 @@ export class HostSocketClient {
       this.stopClockSync = startServerClockSync(this.serverClock, (reply) => {
         this.socket.timeout(3000).emit("server:time", {}, (error, serverTime) => { if (!error) reply(serverTime); });
       });
+      if (this.socket.recovered && this.state.room) {
+        this.roomRequested = false;
+        this.updateState({ connected: true, error: null });
+        return;
+      }
       this.updateState({ connected: false, error: null });
       this.requestHostRoom();
     });
@@ -120,22 +127,23 @@ export class HostSocketClient {
     });
 
     this.socket.on("room:state", ({ room }) => {
-      writeStoredHostLanguage(room.language);
+      const resolvedRoom = this.resolveRoomAvatars(room);
+      writeStoredHostLanguage(resolvedRoom.language);
       // The theme is a room setting; adopting it here keeps every scene and
       // overlay in step without each of them subscribing separately.
-      this.themeChanged = applyHostTheme(room.theme) || this.themeChanged;
+      this.themeChanged = applyHostTheme(resolvedRoom.theme) || this.themeChanged;
       this.updateState({
-        room,
-        preferredLanguage: room.language,
-        game: room.currentRound ? this.state.game : null,
+        room: resolvedRoom,
+        preferredLanguage: resolvedRoom.language,
+        game: resolvedRoom.currentRound ? this.state.game : null,
         preferredLobbyScreen: resolvePreferredLobbyScreen(
-          room,
+          resolvedRoom,
           this.state.preferredLobbyScreen
         ),
         // The catalog override is a local view preference. A round that is
         // running always wins — otherwise the screen stays on the catalog when
         // a phone with host control starts the round.
-        sceneOverride: room && !hasActiveRound(room) ? this.state.sceneOverride : null
+        sceneOverride: resolvedRoom && !hasActiveRound(resolvedRoom) ? this.state.sceneOverride : null
       });
     });
 
@@ -167,11 +175,28 @@ export class HostSocketClient {
       }
     });
 
-    const reconnectWhenVisible = () => {
-      if (document.visibilityState === "visible" && !this.socket.connected) this.socket.connect();
+    let probing = false;
+    const probeOrReconnect = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!this.socket.connected) {
+        this.socket.connect();
+        return;
+      }
+      if (probing) return;
+      probing = true;
+      const socketId = this.socket.id;
+      this.socket.timeout(1_500).emit("server:time", {}, (error) => {
+        probing = false;
+        if (error && this.socket.id === socketId && this.socket.connected) {
+          this.socket.disconnect();
+          this.socket.connect();
+        }
+      });
     };
-    window.addEventListener("online", reconnectWhenVisible);
-    document.addEventListener("visibilitychange", reconnectWhenVisible);
+    window.addEventListener("online", probeOrReconnect);
+    window.addEventListener("focus", probeOrReconnect);
+    window.addEventListener("pageshow", probeOrReconnect);
+    document.addEventListener("visibilitychange", probeOrReconnect);
     this.socket.connect();
   }
 
@@ -193,6 +218,22 @@ export class HostSocketClient {
     const changed = this.themeChanged;
     this.themeChanged = false;
     return changed;
+  }
+
+  /** Updates room-scoped TV/audio/QR/auto-host preferences. */
+  setHostPreferences(patch: Omit<RoomHostPreferencesRequest, "roomCode">): void {
+    const roomCode = this.state.room?.code;
+
+    if (!roomCode) {
+      return;
+    }
+
+    this.socket.emit("room:set-host-preferences", { roomCode, ...patch }, (result) => {
+      if (!result.ok) {
+        return;
+      }
+      this.updateState({ room: result.data.room });
+    });
   }
 
   /** Host action: switch the room's theme. */
@@ -475,6 +516,30 @@ export class HostSocketClient {
     setTimeout(flush, 0);
   }
 
+  private resolveAvatarUrl(avatar: string | null | undefined): string | null | undefined {
+    if (!avatar || !avatar.startsWith("/rooms/")) {
+      return avatar;
+    }
+    const base = this.serverUrl.replace(/\/$/, "");
+    if (typeof window !== "undefined" && base === window.location?.origin) {
+      return avatar;
+    }
+    return `${base}${avatar}`;
+  }
+
+  private resolveRoomAvatars(room: RoomSnapshot): RoomSnapshot {
+    if (!room.players.some((player) => player.avatar?.startsWith("/rooms/"))) {
+      return room;
+    }
+    return {
+      ...room,
+      players: room.players.map((player) => ({
+        ...player,
+        avatar: this.resolveAvatarUrl(player.avatar)
+      }))
+    };
+  }
+
   private requestHostRoom(): void {
     if (this.roomRequested) {
       return;
@@ -482,7 +547,7 @@ export class HostSocketClient {
 
     this.roomRequested = true;
     const socketId = this.socket.id;
-    this.socket.timeout(8_000).emit("room:create", {
+    this.socket.timeout(3_500).emit("room:create", {
       hostName: "Host Screen",
       language: this.state.preferredLanguage,
       roomCode: this.state.room?.code ?? this.requestedRoomCode ?? undefined
@@ -490,7 +555,7 @@ export class HostSocketClient {
       if (this.socket.id !== socketId) return;
       this.roomRequested = false;
       if (error) {
-        if (this.socket.connected) setTimeout(() => this.requestHostRoom(), 2_000);
+        if (this.socket.connected) setTimeout(() => this.requestHostRoom(), 800);
         return;
       }
 
@@ -499,11 +564,12 @@ export class HostSocketClient {
         return;
       }
 
-      writeStoredHostLanguage(result.data.room.language);
+      const resolvedRoom = this.resolveRoomAvatars(result.data.room);
+      writeStoredHostLanguage(resolvedRoom.language);
       this.updateState({
         connected: true,
-        room: result.data.room,
-        preferredLanguage: result.data.room.language,
+        room: resolvedRoom,
+        preferredLanguage: resolvedRoom.language,
         error: null
       });
     });

@@ -28,13 +28,18 @@ export class RoundTimerService {
     }
 
     this.intervalHandle = setInterval(() => {
+      const rooms = this.roomStore.values();
+      if (rooms.length === 0) {
+        return;
+      }
+
       const cycleStart = performance.now();
       let roomCount = 0;
       let changedRooms = 0;
       let stateChangedRooms = 0;
       let scoreChangedRooms = 0;
 
-      for (const room of this.roomStore.values()) {
+      for (const room of rooms) {
         roomCount += 1;
         let roomChanged = this.playerManager.expireDisconnectedPlayers(room);
         let restartedReadyRound = false;
@@ -44,7 +49,9 @@ export class RoundTimerService {
         // with the game's simulation.
         roomChanged = this.roomManager.expireHostControlRequest(room) || roomChanged;
 
-        const update = this.gameRuntime.tickRoom(room, this.tickMs);
+        const update = room.currentRound
+          ? this.gameRuntime.tickRoom(room, this.tickMs)
+          : null;
 
         if (
           update?.phaseChanged &&

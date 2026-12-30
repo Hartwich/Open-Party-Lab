@@ -14,6 +14,7 @@ const additionalProfileText = {
     preview: "Selfie de tu personaje",
     reconnecting: "Se perdió la conexión. Reconectando…",
     hostOffline: "Se perdió la conexión con el anfitrión. Reconectando…",
+    reconnectNow: "Reintentar",
   },
   "fr": {
     title: "Votre nom et votre selfie",
@@ -28,6 +29,7 @@ const additionalProfileText = {
     preview: "Selfie de votre personnage",
     reconnecting: "Connexion perdue. Reconnexion en cours…",
     hostOffline: "Connexion à l’hôte perdue. Reconnexion en cours…",
+    reconnectNow: "Réessayer",
   },
   "pt-BR": {
     title: "Seu nome e sua selfie",
@@ -42,6 +44,7 @@ const additionalProfileText = {
     preview: "Selfie do seu personagem",
     reconnecting: "Conexão perdida. Reconectando…",
     hostOffline: "Conexão com o anfitrião perdida. Reconectando…",
+    reconnectNow: "Reconectar",
   },
 };
 
@@ -60,6 +63,7 @@ export function getProfileText(language: SupportedLanguage = "de") {
     photoError: en ? "Could not read this photo. Please choose another." : "Das Foto konnte nicht gelesen werden. Bitte wähle ein anderes.",
     preview: en ? "Your character selfie" : "Dein Charakter-Selfie",
     reconnecting: en ? "Connection lost. Reconnecting automatically…" : "Verbindung unterbrochen. Wird automatisch wiederhergestellt…",
-    hostOffline: en ? "Host connection lost. The host is reconnecting…" : "Host-Verbindung unterbrochen. Der Host verbindet sich erneut…"
+    hostOffline: en ? "Host connection lost. The host is reconnecting…" : "Host-Verbindung unterbrochen. Der Host verbindet sich erneut…",
+    reconnectNow: en ? "Reconnect now" : "Jetzt verbinden"
   };
 }

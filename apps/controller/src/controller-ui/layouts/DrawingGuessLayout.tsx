@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { getPartyLayoutText } from "../../i18n/partyLayoutText.js";
 import { ReadyPanel } from "../common/ReadyPanel.js";
+import { TurnIcon } from "./TurnIcon.js";
+import "./turnPanel.css";
 import { contrastInk } from "../common/contrastInk.js";
 import type { DrawingGuessLayoutModel } from "./models.js";
 
@@ -9,7 +11,9 @@ interface DrawingGuessLayoutProps {
 }
 
 interface LocalStroke {
+  height: number;
   points: Array<{ x: number; y: number }>;
+  sentCount: number;
   path: SVGPathElement;
   ended: boolean;
 }
@@ -26,11 +30,20 @@ function TurnTimer({ deadline, getServerTime = Date.now }: { deadline: number; g
 
 export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const [sheetAspect, setSheetAspect] = useState(1);
   const previewRef = useRef<SVGGElement | null>(null);
   const pendingStrokes = useRef(new Map<string, LocalStroke>());
   const hiddenStrokeIds = useRef(new Set<string>());
   const hiddenClientIds = useRef(new Set<string>());
-  const activePointer = useRef<{ pointerId: number; strokeId: string; rect: DOMRect } | null>(null);
+  const activePointer = useRef<{
+    pointerId: number;
+    strokeId: string;
+    rect: DOMRect;
+    lastSentAt: number;
+    lastSentX: number;
+    lastSentY: number;
+  } | null>(null);
   const endDrawingRef = useRef(model.onDrawEnd);
   endDrawingRef.current = model.onDrawEnd;
   const [, refreshClearedDrawing] = useState(0);
@@ -42,7 +55,9 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
   );
   const text = getPartyLayoutText(model.language);
   const recentGuesses = useMemo(() => model.guessFeed.slice(-4).reverse(), [model.guessFeed]);
-  const boardHeight = 1000 / Math.max(0.4, Math.min(2.5, model.canvasAspectRatio));
+  const turnDrawing = Boolean(model.turnActions && model.isDrawer);
+  const boardHeight = 1000 / (turnDrawing ? sheetAspect : Math.max(0.4, Math.min(2.5, model.canvasAspectRatio)));
+  const inkHeight = turnDrawing ? 1000 / model.canvasAspectRatio : boardHeight;
 
   // React owns the authoritative SVG; this separate layer paints pointer input
   // immediately, without a network round trip or a React render for each point.
@@ -53,27 +68,32 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
     hiddenStrokeIds.current.clear();
     hiddenClientIds.current.clear();
     previewRef.current?.replaceChildren();
-  }, [model.guessResetKey, model.disabled, model.isDrawer, isLandscape]);
+  }, [model.guessResetKey, model.disabled, model.isDrawer, turnDrawing || isLandscape]);
 
   useLayoutEffect(() => {
     const confirmedByClientId = new Map(model.strokes.map((stroke) => [stroke.clientStrokeId, stroke]));
     for (const [id, local] of pendingStrokes.current) {
       const confirmed = confirmedByClientId.get(id);
-      if (local.ended && confirmed && confirmed.points.length >= local.points.length
-        && local.points.every((point, index) => confirmed.points[index].x === point.x && confirmed.points[index].y === point.y)) {
+      // Reframing a turn can change the stored coordinates before its echo arrives.
+      if (local.ended && confirmed && (confirmed.points.length >= local.sentCount || confirmed.points.length >= 500)) {
         local.path.remove();
         pendingStrokes.current.delete(id);
       }
     }
-  }, [model.strokes]);
+  }, [model.strokes, turnDrawing]);
 
   useLayoutEffect(() => {
     for (const local of pendingStrokes.current.values()) {
+      if (turnDrawing) {
+        const scale = Math.min(1, boardHeight / local.height);
+        local.path.setAttribute("transform", `translate(${500 * (1 - scale)} ${(boardHeight - local.height * scale) / 2}) scale(${scale})`);
+        continue;
+      }
       local.path.setAttribute("d", local.points.map((point, index) =>
         `${index === 0 ? "M" : "L"}${point.x * 1000} ${point.y * boardHeight}`
       ).join(" ") + (local.points.length === 1 ? " l0 0" : ""));
     }
-  }, [boardHeight]);
+  }, [boardHeight, turnDrawing]);
 
   useEffect(() => {
     const endStroke = () => {
@@ -105,6 +125,40 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
     const canvas = canvasRef.current;
     if (!canvas || !model.isDrawer || model.disabled) return undefined;
 
+    const sheet = sheetRef.current;
+    if (turnDrawing && sheet) {
+      const fit = () => {
+        const { width, height } = sheet.getBoundingClientRect();
+        if (!width || !height) return;
+        const aspect = Math.max(0.2, Math.min(5, width / height));
+        const fittedWidth = Math.min(width, height * aspect);
+        canvas.style.width = `${fittedWidth}px`;
+        canvas.style.height = `${fittedWidth / aspect}px`;
+        setSheetAspect(aspect);
+        // A gesture started in the previous screen geometry cannot continue
+        // with that pointer rectangle after a rotation or fullscreen change.
+        const active = activePointer.current;
+        if (!active) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === active.rect.width && rect.height === active.rect.height &&
+            rect.left === active.rect.left && rect.top === active.rect.top) return;
+        const local = pendingStrokes.current.get(active.strokeId);
+        if (local) local.ended = true;
+        activePointer.current = null;
+        endDrawingRef.current();
+      };
+      fit();
+      const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+      observer?.observe(sheet);
+      window.addEventListener("resize", fit);
+      document.addEventListener("fullscreenchange", fit);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener("resize", fit);
+        document.removeEventListener("fullscreenchange", fit);
+      };
+    }
+
     // Intro measurements are rejected by the server. Measure again when drawing
     // becomes enabled, each round, and when orientation replaces the canvas node.
     let lastAspectSent: number | null = null;
@@ -121,7 +175,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
     const observer = new ResizeObserver(reportAspect);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [model.isDrawer, model.disabled, model.guessResetKey, isLandscape]);
+  }, [model.isDrawer, model.disabled, model.guessResetKey, isLandscape, turnDrawing]);
 
   function resolveCanvasPoint(event: PointerEvent<HTMLDivElement>) {
     const element = canvasRef.current;
@@ -133,7 +187,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
     };
   }
 
-  function appendPoint(event: PointerEvent<HTMLDivElement>) {
+  function appendPoint(event: PointerEvent<HTMLDivElement>, forceSend = false) {
     const active = activePointer.current;
     if (!active || active.pointerId !== event.pointerId || model.disabled) return;
     const point = resolveCanvasPoint(event);
@@ -143,17 +197,37 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
     if (last.x === point.x && last.y === point.y) return;
     local.points.push(point);
     local.path.setAttribute("d", `${local.path.getAttribute("d")} L${point.x * 1000} ${point.y * boardHeight}`);
-    model.onDrawMove(point.x, point.y);
+    const now = performance.now();
+    const dx = point.x - active.lastSentX;
+    const dy = point.y - active.lastSentY;
+    if (forceSend || (now - active.lastSentAt >= 16 && dx * dx + dy * dy >= 0.0025 * 0.0025)) {
+      active.lastSentAt = now;
+      active.lastSentX = point.x;
+      active.lastSentY = point.y;
+      local.sentCount += 1;
+      model.onDrawMove(point.x, point.y);
+    }
   }
 
   function finishStroke(event: PointerEvent<HTMLDivElement>, includeLastPoint = false) {
     const active = activePointer.current;
     if (!active || active.pointerId !== event.pointerId) return;
-    if (includeLastPoint) appendPoint(event);
+    if (includeLastPoint) appendPoint(event, true);
     const local = pendingStrokes.current.get(active.strokeId);
     if (local) local.ended = true;
     activePointer.current = null;
     model.onDrawEnd();
+  }
+
+  function undoDrawing() {
+    if (!model.onUndoDrawing || activePointer.current) return;
+    // A fast undo can overtake the final stroke echo. Remove its local preview too.
+    const stroke = model.strokes.at(-1);
+    if (stroke?.clientStrokeId) {
+      pendingStrokes.current.get(stroke.clientStrokeId)?.path.remove();
+      pendingStrokes.current.delete(stroke.clientStrokeId);
+    }
+    model.onUndoDrawing();
   }
 
   function clearDrawing() {
@@ -191,7 +265,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
   const palette = (
     <div
       aria-label={text.drawingColors}
-      style={{ display: "flex", flexWrap: "wrap", alignContent: "center", gap: isLandscape ? 7 : 6 }}
+      style={{ display: "flex", flexWrap: "wrap", alignContent: "center", gap: turnDrawing ? 4 : isLandscape ? 7 : 6 }}
     >
       {(model.availableColors ?? []).map((color) => {
         const selected = color === (model.currentColor ?? model.availableColors?.[0]);
@@ -204,8 +278,8 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
             aria-label={`${text.color} ${color}`}
             aria-pressed={selected}
             style={{
-              width: isLandscape ? 34 : 28,
-              height: isLandscape ? 34 : 28,
+              width: turnDrawing ? "var(--swatch)" : isLandscape ? 34 : 28,
+              height: turnDrawing ? "var(--swatch)" : isLandscape ? 34 : 28,
               flex: "0 0 auto",
               borderRadius: 999,
               display: "grid",
@@ -252,6 +326,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
 
   const canvas = model.isDrawer ? (
     <div
+      className={model.turnActions ? "turn-canvas" : undefined}
       ref={canvasRef}
       style={{
         position: "relative",
@@ -259,8 +334,8 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
         height: "100%",
         minWidth: 0,
         minHeight: 0,
-        background: "var(--surface-raised)",
-        boxShadow: "inset 0 0 0 2px var(--line-strong)",
+        background: model.turnActions ? "#fffdf8" : "var(--surface-raised)",
+        boxShadow: model.turnActions ? "inset 0 0 0 1px var(--line)" : "inset 0 0 0 2px var(--line-strong)",
         touchAction: "none",
         overflow: "hidden"
       }}
@@ -277,16 +352,25 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
         path.setAttribute("stroke-linejoin", "round");
         path.setAttribute("fill", "none");
         previewRef.current?.appendChild(path);
-        pendingStrokes.current.set(strokeId, { points: [point], path, ended: false });
-        activePointer.current = { pointerId: event.pointerId, strokeId, rect: event.currentTarget.getBoundingClientRect() };
+        pendingStrokes.current.set(strokeId, { points: [point], sentCount: 1, path, ended: false, height: boardHeight });
+        activePointer.current = {
+          pointerId: event.pointerId,
+          strokeId,
+          rect: event.currentTarget.getBoundingClientRect(),
+          lastSentAt: performance.now(),
+          lastSentX: point.x,
+          lastSentY: point.y
+        };
         try {
           event.currentTarget.setPointerCapture(event.pointerId);
         } catch {
           // Drawing still works on browsers where touch pointer capture is unavailable.
         }
-        model.onDrawStart(point.x, point.y, strokeId);
+        if (turnDrawing) {
+          model.onDrawStart(point.x, point.y, strokeId, sheetAspect);
+        } else model.onDrawStart(point.x, point.y, strokeId);
       }}
-      onPointerMove={appendPoint}
+      onPointerMove={(event) => appendPoint(event)}
       onPointerUp={(event) => finishStroke(event, true)}
       onPointerCancel={(event) => finishStroke(event)}
       onLostPointerCapture={(event) => finishStroke(event)}
@@ -294,23 +378,26 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
       <svg
         width="100%"
         height="100%"
-        viewBox={`0 0 1000 ${1000 / Math.max(0.4, Math.min(2.5, model.canvasAspectRatio))}`}
-        preserveAspectRatio="none"
+        viewBox={`0 0 1000 ${inkHeight}`}
+        preserveAspectRatio={turnDrawing ? "xMidYMid meet" : "none"}
         style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
       >
         {model.strokes.map((stroke) => {
           if (hiddenStrokeIds.current.has(stroke.id) || (stroke.clientStrokeId && hiddenClientIds.current.has(stroke.clientStrokeId))) return null;
           if (stroke.points.length === 0) return null;
-          const boardHeight = 1000 / Math.max(0.4, Math.min(2.5, model.canvasAspectRatio));
           if (stroke.points.length === 1) {
             const point = stroke.points[0];
-            return <circle key={stroke.id} cx={point.x * 1000} cy={point.y * boardHeight} r={4} fill={stroke.color} />;
+            return <circle key={stroke.id} cx={point.x * 1000} cy={point.y * inkHeight} r={4} fill={stroke.color} />;
           }
           const path = stroke.points
-            .map((point, index) => `${index === 0 ? "M" : "L"}${point.x * 1000} ${point.y * boardHeight}`)
+            .map((point, index) => `${index === 0 ? "M" : "L"}${point.x * 1000} ${point.y * inkHeight}`)
             .join(" ");
           return <path key={stroke.id} d={path} stroke={stroke.color} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
         })}
+      </svg>
+      <svg width="100%" height="100%" aria-hidden="true" viewBox={`0 0 1000 ${boardHeight}`}
+        preserveAspectRatio={turnDrawing ? "xMidYMid meet" : "none"}
+        style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
         <g ref={previewRef} />
       </svg>
     </div>
@@ -362,6 +449,29 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
     </div>
   );
 
+  if (model.isDrawer && model.turnActions) {
+    const hasInk = model.strokes.some((stroke) => !hiddenStrokeIds.current.has(stroke.id));
+    return <main className="turn-draw">
+      <header>
+        <b className={(model.secretWord?.length ?? 0) > 22 ? "long-word" : undefined}>{model.secretWord}</b>
+        {model.turnDeadline && <TurnTimer deadline={model.turnDeadline} getServerTime={model.getServerTime} />}
+      </header>
+      <div ref={sheetRef} className="turn-sheet">{canvas}</div>
+      <div className="turn-palette">{palette}</div>
+      <footer>
+        {model.onUndoDrawing && <button type="button" disabled={!hasInk || model.disabled} title={text.undo}
+          aria-label={text.undo} onClick={undoDrawing}><TurnIcon name="undo" /></button>}
+        <button type="button" disabled={!hasInk || model.disabled} title={text.clearDrawing}
+          aria-label={text.clearDrawing} onClick={clearDrawing}><TurnIcon name="clear" /></button>
+        {model.turnActions.map((action) => <button className="turn-skip" key={action.id} disabled={model.disabled || action.disabled}
+          aria-label={action.label} title={action.label} onClick={action.onPress} type="button">
+          <TurnIcon name="skip" /><span>{action.label}</span>
+          {action.remaining !== undefined && <b aria-hidden="true">{action.remaining}</b>}
+        </button>)}
+      </footer>
+    </main>;
+  }
+
   return (
     <div
       style={{
@@ -389,7 +499,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
               {model.ready ? <ReadyPanel ready={model.ready} /> : null}
               <div style={wordStyle}>{word}</div>
               {palette}
-              <div style={{ display: "grid", gap: 5 }}>{clearButton}{turnControls}</div>
+              <div style={{ display: "grid", gap: 5 }}>{clearButton}</div>
               {guesses}
             </aside>
           </>
@@ -397,7 +507,7 @@ export function DrawingGuessLayout({ model }: DrawingGuessLayoutProps) {
           <>
             {portraitToolbar}
             {canvas}
-            <div style={{ display: "grid", gap: 5 }}>{clearButton}{turnControls}</div>
+            <div style={{ display: "grid", gap: 5 }}>{clearButton}</div>
             {guesses}
           </>
         )

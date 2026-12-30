@@ -242,21 +242,22 @@ async function prepareGamePackage(game, localPath) {
 async function writeGeneratedFiles(linkedGames) {
   const serverImports = [];
   const serverEntries = [];
-  const hostImports = [];
-  const hostEntries = [];
-  const controllerImports = [];
-  const controllerEntries = [];
+  const hostIds = [];
+  const hostLoaders = [];
+  const controllerIds = [];
+  const controllerLoaders = [];
 
   for (const game of linkedGames) {
     const ident = toIdentifier(game.id);
+    const idLiteral = JSON.stringify(game.id);
     serverImports.push(`import { serverGame as ${ident}ServerGame } from "${game.package}/server";`);
     serverEntries.push(`  { manifest: ${ident}ServerGame.manifest, serverGame: ${ident}ServerGame }`);
 
-    hostImports.push(`import { hostGame as ${ident}HostGame } from "${game.package}/host";`);
-    hostEntries.push(`  ${ident}HostGame as HostGame`);
+    hostIds.push(`  ${idLiteral}`);
+    hostLoaders.push(`  ${idLiteral}: () => import("${game.package}/host").then((module) => module.hostGame as HostGame)`);
 
-    controllerImports.push(`import { controllerGame as ${ident}ControllerGame } from "${game.package}/controller";`);
-    controllerEntries.push(`  ${ident}ControllerGame as ControllerGameRegistration`);
+    controllerIds.push(`  ${idLiteral}`);
+    controllerLoaders.push(`  ${idLiteral}: () => import("${game.package}/controller").then((module) => module.controllerGame as ControllerGameRegistration)`);
   }
 
   const serverContent = `${serverImports.join("\n")}${serverImports.length ? "\n" : ""}import type { ServerGameEntry } from "../gameRegistry.js";
@@ -266,27 +267,26 @@ ${serverEntries.join(",\n")}
 ];
 `;
 
-  const hostContent = `import type Phaser from "phaser";
-import type { HostGame } from "@open-party-lab/game-core";
-${hostImports.join("\n")}${hostImports.length ? "\n" : ""}
-export const externalHostGames: HostGame[] = [
-${hostEntries.join(",\n")}
+  const hostContent = `import type { HostGame } from "@open-party-lab/game-core";
+
+export const externalHostGameIds: readonly string[] = [
+${hostIds.join(",\n")}
 ];
 
-export const externalHostGameRegistry: Record<string, HostGame> = Object.fromEntries(
-  externalHostGames.map((game) => [game.id, game])
-);
-
-export const externalHostScenes: Phaser.Types.Scenes.SceneType[] = externalHostGames.flatMap((game) =>
-  game.scene ? [game.scene as Phaser.Types.Scenes.SceneType] : []
-);
+export const externalHostGameLoaders: Record<string, () => Promise<HostGame>> = {
+${hostLoaders.join(",\n")}
+};
 `;
 
-  const controllerContent = `${controllerImports.join("\n")}${controllerImports.length ? "\n" : ""}import type { ControllerGameRegistration } from "../registry.js";
+  const controllerContent = `import type { ControllerGameRegistration } from "../registry.js";
 
-export const externalControllerGameRegistrations: ControllerGameRegistration[] = [
-${controllerEntries.join(",\n")}
+export const externalControllerGameIds: readonly string[] = [
+${controllerIds.join(",\n")}
 ];
+
+export const externalControllerGameLoaders: Record<string, () => Promise<ControllerGameRegistration>> = {
+${controllerLoaders.join(",\n")}
+};
 `;
 
   for (const filePath of Object.values(generatedFiles)) {

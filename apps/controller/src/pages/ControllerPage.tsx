@@ -1,8 +1,12 @@
 import { resolveControllerChrome } from "@open-party-lab/game-core";
-import { Profiler, useEffect, useMemo, useRef } from "react";
+import { Profiler, useEffect, useMemo, useRef, useState } from "react";
 import { ControllerPerfTracker } from "../app/perfTelemetry.js";
 import type { ControllerAppState } from "../app/controllerSocketClient.js";
-import { controllerGameRegistry } from "../controller-ui/games/registry.js";
+import {
+  controllerGameRegistry,
+  hasKnownControllerGame,
+  loadControllerGame
+} from "../controller-ui/games/registry.js";
 import { ReadyPanel } from "../controller-ui/common/ReadyPanel.js";
 import { ControllerFrame } from "../controller-ui/layout/ControllerFrame.js";
 import { ControllerLayoutRenderer } from "../controller-ui/layouts/ControllerLayoutRenderer.js";
@@ -101,7 +105,25 @@ export function ControllerPage({ state, onLeaveRoom, onInput, onSetReady }: Cont
   const text = getControllerText(state.room?.language ?? state.preferredLanguage);
   const gameId = state.room?.selectedGameId;
   const game = state.game;
+  const [, setLoadedTick] = useState(0);
   const gameRegistration = gameId ? controllerGameRegistry[gameId] : undefined;
+  const knownGameLoading = Boolean(gameId && !gameRegistration && hasKnownControllerGame(gameId));
+
+  useEffect(() => {
+    if (!gameId || gameRegistration || !hasKnownControllerGame(gameId)) {
+      return;
+    }
+
+    let cancelled = false;
+    void loadControllerGame(gameId).then((loaded) => {
+      if (!cancelled && loaded) {
+        setLoadedTick((tick) => tick + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gameId, gameRegistration]);
   const selectedGame =
     state.room?.availableGames.find((entry) => entry.id === gameId);
   const gameName =
@@ -138,6 +160,14 @@ export function ControllerPage({ state, onLeaveRoom, onInput, onSetReady }: Cont
   }, [gameId, gameRegistration, onInput, onSetReady, state]);
 
   if (!state.player || !state.room || !gameId || !gameRegistration || !layoutResult) {
+    if (knownGameLoading) {
+      return (
+        <ControllerFrame title={gameName} subtitle={text.preparingGameView}>
+          <p style={{ margin: 0 }}>{text.preparingGameView}</p>
+        </ControllerFrame>
+      );
+    }
+
     return (
       <ControllerFrame title={text.controllerTitle} subtitle={text.preparingGameView}>
         <p style={{ margin: 0 }}>{text.unsupportedGame}</p>

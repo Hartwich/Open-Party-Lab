@@ -35,6 +35,13 @@ export class RoomManager {
       hostName,
       hostSocketIds: new Set(),
       hostControl: { holderPlayerId: null, pendingRequest: null },
+      hostPreferences: {
+        autoHostFirstPlayer: false,
+        musicVolume: 0.6,
+        sfxVolume: 1,
+        wifiQrAvailable: false,
+        wifiModalOpen: false
+      },
       clock: { pausedAt: null, pausedTotalMs: 0, pausedByPlayerId: null },
       selectedGameId: null,
       gameSettingsByGameId: {},
@@ -103,8 +110,9 @@ export class RoomManager {
    */
   requestHostControl(room: RoomRecord, playerId: string): "granted" | "pending" {
     const holder = room.hostControl.holderPlayerId;
+    const holderPlayer = holder ? room.players.get(holder) : undefined;
 
-    if (!holder || holder === playerId || !room.players.has(holder)) {
+    if (!holder || holder === playerId || !holderPlayer || !holderPlayer.connected) {
       room.hostControl.holderPlayerId = playerId;
       room.hostControl.pendingRequest = null;
       this.touch(room);
@@ -119,6 +127,80 @@ export class RoomManager {
     };
     this.touch(room);
     return "pending";
+  }
+
+  /** Cancels a pending handover request owned by `playerId`. */
+  cancelHostControlRequest(room: RoomRecord, playerId: string): boolean {
+    if (room.hostControl.pendingRequest?.playerId !== playerId) {
+      return false;
+    }
+
+    room.hostControl.pendingRequest = null;
+    this.touch(room);
+    return true;
+  }
+
+  /** Transfers host control directly to another connected player in the room. */
+  transferHostControl(room: RoomRecord, targetPlayerId: string): boolean {
+    const target = room.players.get(targetPlayerId);
+    if (!target || !target.connected) {
+      return false;
+    }
+
+    room.hostControl.holderPlayerId = target.id;
+    room.hostControl.pendingRequest = null;
+    this.touch(room);
+    return true;
+  }
+
+  setHostPreferences(
+    room: RoomRecord,
+    patch: Partial<{
+      autoHostFirstPlayer: boolean;
+      musicVolume: number;
+      sfxVolume: number;
+      wifiQrAvailable: boolean;
+      wifiModalOpen: boolean;
+    }>
+  ): boolean {
+    let changed = false;
+    const prefs = room.hostPreferences;
+    const clamp = (value: number) => Math.max(0, Math.min(1, value));
+
+    if (typeof patch.autoHostFirstPlayer === "boolean" && patch.autoHostFirstPlayer !== prefs.autoHostFirstPlayer) {
+      prefs.autoHostFirstPlayer = patch.autoHostFirstPlayer;
+      changed = true;
+    }
+    if (typeof patch.musicVolume === "number" && Number.isFinite(patch.musicVolume)) {
+      const next = Math.round(clamp(patch.musicVolume) * 100) / 100;
+      if (next !== prefs.musicVolume) {
+        prefs.musicVolume = next;
+        changed = true;
+      }
+    }
+    if (typeof patch.sfxVolume === "number" && Number.isFinite(patch.sfxVolume)) {
+      const next = Math.round(clamp(patch.sfxVolume) * 100) / 100;
+      if (next !== prefs.sfxVolume) {
+        prefs.sfxVolume = next;
+        changed = true;
+      }
+    }
+    if (typeof patch.wifiQrAvailable === "boolean" && patch.wifiQrAvailable !== prefs.wifiQrAvailable) {
+      prefs.wifiQrAvailable = patch.wifiQrAvailable;
+      if (!patch.wifiQrAvailable) {
+        prefs.wifiModalOpen = false;
+      }
+      changed = true;
+    }
+    if (typeof patch.wifiModalOpen === "boolean" && patch.wifiModalOpen !== prefs.wifiModalOpen) {
+      prefs.wifiModalOpen = prefs.wifiQrAvailable ? patch.wifiModalOpen : false;
+      changed = true;
+    }
+
+    if (changed) {
+      this.touch(room);
+    }
+    return changed;
   }
 
   /**

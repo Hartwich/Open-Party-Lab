@@ -18,6 +18,29 @@ export default defineConfig({
       )
     }
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, "/");
+
+          if (
+            normalizedId.includes("/node_modules/react/") ||
+            normalizedId.includes("/node_modules/react-dom/") ||
+            normalizedId.includes("/node_modules/scheduler/")
+          ) {
+            return "react-vendor";
+          }
+
+          if (normalizedId.includes("/node_modules/socket.io-client/") || normalizedId.includes("/node_modules/engine.io-client/")) {
+            return "socket-io";
+          }
+
+          return undefined;
+        }
+      }
+    }
+  },
   server: {
     host: "0.0.0.0",
     port: 5174

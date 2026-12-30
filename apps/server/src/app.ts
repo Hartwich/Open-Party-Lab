@@ -23,10 +23,13 @@ import { RoomStore } from "./rooms/roomStore.js";
 
 export function createApp(environment: AppEnv = loadEnv()) {
   const roomMaxLifetimeMs = environment.hostedMode ? environment.roomMaxLifetimeMs : 0;
-  const httpServer = createHttpServer(environment);
+  const roomStore = new RoomStore();
+  const httpServer = createHttpServer(environment, {
+    resolvePlayerAvatar: (roomCode, playerId) =>
+      roomStore.get(roomCode)?.players.get(playerId)?.avatarBytes ?? null
+  });
   const io = createIo(httpServer, environment);
 
-  const roomStore = new RoomStore();
   const playerStore = new PlayerStore();
   const sessionStore = new SocketSessionStore();
   const roomManager = new RoomManager(

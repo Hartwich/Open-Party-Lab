@@ -61,6 +61,26 @@ export interface ControllerText {
   };
   hostControlTitle: string;
   hostControlTake: string;
+  hostControlRequestShort: string;
+  hostControlCancel: string;
+  hostControlTransfer: string;
+  hostControlWaitingForGame: (holderName: string | null) => string;
+  hostFilterMatching: (count: number) => string;
+  hostFilterAll: string;
+  hostSearchPlaceholder: string;
+  hostOtherGames: string;
+  hostShowRules: string;
+  hostRoomSettings: string;
+  musicVolumeLabel: string;
+  sfxVolumeLabel: string;
+  hostWifiQrToggle: string;
+  autoHostFirstLabel: string;
+  leaveRoomConfirm: string;
+  profileLabel: string;
+  waitingForReady: (ready: number, total: number) => string;
+  tooManyPlayers: (max: number) => string;
+  missingPlayersShort: (missing: number) => string;
+  confirmSetupHint: string;
   hostControlPending: string;
   hostControlPendingCountdown: (seconds: number) => string;
   hostControlHeldByOther: (name: string) => string;
@@ -171,7 +191,29 @@ const controllerText = {
       startBoost: "START-BOOST", hopDrift: "HOP / DRIFT"
     },
     hostControlTitle: "Host-Steuerung",
-    hostControlTake: "Steuerung uebernehmen",
+    hostControlTake: "Steuerung übernehmen",
+    hostControlRequestShort: "Anfragen",
+    hostControlCancel: "Abbrechen",
+    hostControlTransfer: "Übergeben",
+    hostControlWaitingForGame: (holderName: string | null) =>
+      holderName ? `${holderName} wählt ein Spiel…` : "Warte auf Spielauswahl…",
+    hostFilterMatching: (count: number) => `Passend (${count})`,
+    hostFilterAll: "Alle",
+    hostSearchPlaceholder: "Spiel suchen…",
+    hostOtherGames: "Spiele",
+    hostShowRules: "Regeln",
+    hostRoomSettings: "Raum",
+    musicVolumeLabel: "Musik",
+    sfxVolumeLabel: "Effekte",
+    hostWifiQrToggle: "TV WLAN-QR",
+    autoHostFirstLabel: "Erster Spieler steuert",
+    leaveRoomConfirm: "Wirklich verlassen?",
+    profileLabel: "Profil",
+    waitingForReady: (ready: number, total: number) => `${ready}/${total} bereit`,
+    tooManyPlayers: (max: number) => `Max. ${max} Spieler`,
+    missingPlayersShort: (missing: number) =>
+      missing === 1 ? "Noch 1 Spieler" : `Noch ${missing} Spieler`,
+    confirmSetupHint: "Setup bestätigen",
     hostControlPending: "Anfrage laeuft.",
     hostControlPendingCountdown: (seconds: number) =>
       `Uebernahme in ${seconds} s, falls niemand widerspricht.`,
@@ -232,7 +274,7 @@ const controllerText = {
     fullscreenFailed: "Der Browser hat den Wechsel in den Vollbildmodus abgelehnt. Schließe diesen Hinweis und versuche es erneut. Du kannst auch ohne Vollbild weiterspielen.",
     fullscreenHelpClose: "Verstanden",
     score: "Score",
-    lobbySelected: (gameName: string) => `Ausgewaehlt: ${gameName}`,
+    lobbySelected: (gameName: string) => `Ausgewählt: ${gameName}`,
     lobbyWaitingHost: "Der Host waehlt gleich ein Spiel.",
     leaveRoom: "Raum verlassen",
     ready: "Bereit",
@@ -251,7 +293,7 @@ const controllerText = {
     chosenBy: (names: string) => `Gewaehlt von ${names}`,
     stillFree: "Noch frei",
     players: "Spieler",
-    minRequired: (minPlayers: number) => `mindestens ${minPlayers} noetig`,
+    minRequired: (minPlayers: number) => `mindestens ${minPlayers} nötig`,
     needsMorePlayers: "Fuer dieses Spiel braucht ihr noch mehr Spieler.",
     readyCount: "Bereit",
     character: "Charakter",
@@ -305,6 +347,28 @@ const controllerText = {
     },
     hostControlTitle: "Host controls",
     hostControlTake: "Take host control",
+    hostControlRequestShort: "Request",
+    hostControlCancel: "Cancel",
+    hostControlTransfer: "Hand over",
+    hostControlWaitingForGame: (holderName: string | null) =>
+      holderName ? `${holderName} is picking a game…` : "Waiting for a game…",
+    hostFilterMatching: (count: number) => `Fits (${count})`,
+    hostFilterAll: "All",
+    hostSearchPlaceholder: "Search game…",
+    hostOtherGames: "Games",
+    hostShowRules: "Rules",
+    hostRoomSettings: "Room",
+    musicVolumeLabel: "Music",
+    sfxVolumeLabel: "SFX",
+    hostWifiQrToggle: "TV Wi-Fi QR",
+    autoHostFirstLabel: "First player drives",
+    leaveRoomConfirm: "Leave room?",
+    profileLabel: "Profile",
+    waitingForReady: (ready: number, total: number) => `${ready}/${total} ready`,
+    tooManyPlayers: (max: number) => `Max ${max} players`,
+    missingPlayersShort: (missing: number) =>
+      missing === 1 ? "1 more player" : `${missing} more players`,
+    confirmSetupHint: "Confirm setup",
     hostControlPending: "Request sent.",
     hostControlPendingCountdown: (seconds: number) =>
       `Taking over in ${seconds}s unless someone objects.`,

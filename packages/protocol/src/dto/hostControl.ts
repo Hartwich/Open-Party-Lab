@@ -17,7 +17,7 @@
  */
 
 /** How long the current holder has to answer before the handover goes through. */
-export const hostControlHandoverMs = 30_000;
+export const hostControlHandoverMs = 15_000;
 
 export interface HostControlRequestSnapshot {
   playerId: string;

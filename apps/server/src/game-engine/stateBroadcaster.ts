@@ -100,7 +100,10 @@ export class StateBroadcaster {
     this.lastRoundByRoom.delete(roomCode);
   }
 
-  broadcastGameState(room: RoomRecord, options: { forceFullHostState?: boolean; reliable?: boolean } = {}): void {
+  broadcastGameState(
+    room: RoomRecord,
+    options: { forceFullHostState?: boolean; reliable?: boolean; bypassThrottle?: boolean } = {}
+  ): void {
     const totalStart = performance.now();
     const round = room.currentRound;
 
@@ -141,13 +144,18 @@ export class StateBroadcaster {
         policy?.controllerStateIntervalMs ?? defaultControllerStateIntervalMs
       ));
     }
-    const shouldEmitHostState = reliableState || this.shouldEmitHostState(room.code, round.gameId, round.phase, totalStart);
-    const shouldEmitControllerState = reliableState || this.shouldEmitControllerState(
-      room.code,
-      round.gameId,
-      round.phase,
-      totalStart
-    );
+    const shouldEmitHostState =
+      reliableState ||
+      options.bypassThrottle ||
+      this.shouldEmitHostState(room.code, round.gameId, round.phase, totalStart);
+    const shouldEmitControllerState =
+      reliableState ||
+      options.bypassThrottle ||
+      this.shouldEmitControllerState(room.code, round.gameId, round.phase, totalStart);
+    if (options.bypassThrottle && liveStream) {
+      this.lastHostEmitAtByRoom.set(room.code, totalStart);
+      this.lastControllerEmitAtByRoom.set(room.code, totalStart);
+    }
     let hostStateMs = 0;
     let controllerStateMs = 0;
     let hostGameState: ReturnType<GameRuntime["getPublicGameState"]> | undefined;

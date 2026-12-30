@@ -5,7 +5,7 @@ import type {
   ReadyLayoutModel
 } from "../layouts/models.js";
 import { getControllerText } from "../../i18n/controllerText.js";
-import { externalControllerGameRegistrations } from "./.generated/externalGames.js";
+import { externalControllerGameLoaders } from "./.generated/externalGames.js";
 
 export interface ControllerGameRenderContext {
   state: ControllerAppState;
@@ -78,19 +78,56 @@ function withAutoReady(
   } as ControllerLayoutModel;
 }
 
-export const controllerGameRegistry: Record<string, ControllerGameRegistration> = {
-  ...Object.fromEntries(
-    externalControllerGameRegistrations.map((registration) => [
-      registration.id,
-      {
-        ...registration,
-        buildLayout(context: ControllerGameRenderContext) {
-          return withAutoReady({
-            ...registration.buildLayout(context),
-            language: context.state.room?.language ?? context.state.preferredLanguage
-          } as ControllerLayoutModel, context);
-        }
-      }
-    ])
-  )
-};
+export const controllerGameRegistry: Record<string, ControllerGameRegistration> = {};
+
+const inFlightControllerGameLoads = new Map<string, Promise<ControllerGameRegistration | null>>();
+
+export function hasKnownControllerGame(gameId: string | null | undefined): boolean {
+  return Boolean(gameId && Object.prototype.hasOwnProperty.call(externalControllerGameLoaders, gameId));
+}
+
+function wrapRegistration(registration: ControllerGameRegistration): ControllerGameRegistration {
+  return {
+    ...registration,
+    buildLayout(context: ControllerGameRenderContext) {
+      return withAutoReady({
+        ...registration.buildLayout(context),
+        language: context.state.room?.language ?? context.state.preferredLanguage
+      } as ControllerLayoutModel, context);
+    }
+  };
+}
+
+export async function loadControllerGame(gameId: string): Promise<ControllerGameRegistration | null> {
+  if (Object.prototype.hasOwnProperty.call(controllerGameRegistry, gameId)) {
+    return controllerGameRegistry[gameId];
+  }
+
+  const loader = externalControllerGameLoaders[gameId];
+  if (!loader) {
+    return null;
+  }
+
+  const existing = inFlightControllerGameLoads.get(gameId);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = loader()
+    .then((registration) => {
+      const wrapped = wrapRegistration(registration);
+      controllerGameRegistry[registration.id] = wrapped;
+      controllerGameRegistry[gameId] = wrapped;
+      return wrapped;
+    })
+    .catch((error) => {
+      console.error(`[controller] Failed to load game "${gameId}":`, error);
+      return null;
+    })
+    .finally(() => {
+      inFlightControllerGameLoads.delete(gameId);
+    });
+
+  inFlightControllerGameLoads.set(gameId, promise);
+  return promise;
+}

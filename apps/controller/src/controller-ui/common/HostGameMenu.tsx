@@ -3,6 +3,7 @@ import {
   isRoomPaused,
   languageLabels,
   supportedLanguages,
+  type RoomHostPreferencesRequest,
   type RoomSnapshot,
   type SupportedLanguage
 } from "@open-party-lab/protocol";
@@ -14,6 +15,7 @@ export interface HostGameMenuProps {
   onSetPaused: (paused: boolean) => void;
   onSetTheme: (theme: ThemeName) => void;
   onSetLanguage: (language: SupportedLanguage) => void;
+  onSetHostPreferences: (patch: Omit<RoomHostPreferencesRequest, "roomCode" | "wifiQrAvailable">) => void;
   onBackToMenu: () => void;
   onReleaseControl: () => void;
 }
@@ -110,6 +112,7 @@ export function HostGameMenu({
   onSetPaused,
   onSetTheme,
   onSetLanguage,
+  onSetHostPreferences,
   onBackToMenu,
   onReleaseControl
 }: HostGameMenuProps) {
@@ -145,6 +148,7 @@ export function HostGameMenu({
     return (
       <button
         type="button"
+        className="host-menu-trigger"
         aria-label={text.hostMenuOpen}
         title={text.hostMenuOpen}
         onClick={() => setOpen(true)}
@@ -214,6 +218,57 @@ export function HostGameMenu({
             ))}
           </div>
         </div>
+
+        {room.hostPreferences ? (
+          <div style={{ display: "grid", gap: 10 }}>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ display: "flex", justifyContent: "space-between", fontSize: ".8rem", color: "var(--muted)" }}>
+                <span>{text.musicVolumeLabel}</span>
+                <span>{Math.round(room.hostPreferences.musicVolume * 100)}%</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(room.hostPreferences.musicVolume * 100)}
+                onChange={(event) =>
+                  onSetHostPreferences({ musicVolume: Number(event.target.value) / 100 })
+                }
+                style={{ width: "100%", accentColor: "var(--accent)" }}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span style={{ display: "flex", justifyContent: "space-between", fontSize: ".8rem", color: "var(--muted)" }}>
+                <span>{text.sfxVolumeLabel}</span>
+                <span>{Math.round(room.hostPreferences.sfxVolume * 100)}%</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(room.hostPreferences.sfxVolume * 100)}
+                onChange={(event) =>
+                  onSetHostPreferences({ sfxVolume: Number(event.target.value) / 100 })
+                }
+                style={{ width: "100%", accentColor: "var(--accent)" }}
+              />
+            </label>
+            {room.hostPreferences.wifiQrAvailable ? (
+              <button
+                type="button"
+                aria-pressed={room.hostPreferences.wifiModalOpen}
+                onClick={() =>
+                  onSetHostPreferences({ wifiModalOpen: !room.hostPreferences?.wifiModalOpen })
+                }
+                style={chipStyle(room.hostPreferences.wifiModalOpen)}
+              >
+                {text.hostWifiQrToggle}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         <button type="button" style={actionStyle} onClick={() => setOpen(false)}>
           {text.hostMenuResume}

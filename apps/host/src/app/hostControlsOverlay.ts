@@ -8,6 +8,22 @@ import {
   type SupportedLanguage
 } from "@open-party-lab/protocol";
 import type { HostAppState, HostSocketClient } from "./hostSocketClient.js";
+
+const autoHostPreferenceKey = "open-party-lab.host-auto-first";
+
+function readHostAutoHostPreference(): boolean {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+    return false;
+  }
+  return window.localStorage.getItem(autoHostPreferenceKey) === "1";
+}
+
+function writeHostAutoHostPreference(enabled: boolean): void {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+    return;
+  }
+  window.localStorage.setItem(autoHostPreferenceKey, enabled ? "1" : "0");
+}
 import { getHostText } from "../i18n/hostText.js";
 import { themeNames, type ThemeName } from "@open-party-lab/ui-kit";
 import { hostTheme, partyTheme } from "../ui/theme/theme.js";
@@ -81,7 +97,7 @@ function normalizeFps(value: number): 30 | 60 {
 }
 
 export function readHostFpsPreference(): 30 | 60 {
-  return normalizeFps(readStoredNumber(fpsPreferenceKey, 30));
+  return normalizeFps(readStoredNumber(fpsPreferenceKey, 60));
 }
 
 function resolveHostFpsLoopMode(fps: 30 | 60): {
@@ -168,6 +184,10 @@ export function mountHostControlsOverlay(
   let isOpen = readStoredBoolean(openPreferenceKey, false);
   let currentFps = readHostFpsPreference();
   let currentState: HostAppState = client.getState();
+  let lastRoomRef: HostAppState["room"] | undefined;
+  let lastConnected: boolean | undefined;
+  let lastLanguage: SupportedLanguage | undefined;
+  let lastShellAttr: string | null = null;
 
   const overlay = document.createElement("aside");
   trapChromePointerEvents(overlay);
@@ -439,7 +459,9 @@ export function mountHostControlsOverlay(
   }
 
   volumeSlider.addEventListener("input", () => {
-    setHostMusicVolume(Number(volumeSlider.value) / 100);
+    const next = Number(volumeSlider.value) / 100;
+    setHostMusicVolume(next);
+    client.setHostPreferences({ musicVolume: next });
     renderVolume();
   });
 
@@ -488,11 +510,81 @@ export function mountHostControlsOverlay(
   };
 
   soundEffectsVolumeSlider.addEventListener("input", () => {
-    setHostSoundEffectsVolume(Number(soundEffectsVolumeSlider.value) / 100);
+    const next = Number(soundEffectsVolumeSlider.value) / 100;
+    setHostSoundEffectsVolume(next);
+    client.setHostPreferences({ sfxVolume: next });
     renderSoundEffectsVolume();
   });
 
   renderSoundEffectsVolume();
+
+  const autoHostSection = document.createElement("section");
+  autoHostSection.style.display = "grid";
+  autoHostSection.style.gap = "8px";
+  card.appendChild(autoHostSection);
+
+  const autoHostButton = document.createElement("button");
+  autoHostButton.type = "button";
+  autoHostButton.style.display = "flex";
+  autoHostButton.style.alignItems = "center";
+  autoHostButton.style.justifyContent = "space-between";
+  autoHostButton.style.gap = "12px";
+  autoHostButton.style.padding = "12px 14px";
+  autoHostButton.style.borderRadius = "14px";
+  autoHostButton.style.border = hostChrome.border.subtle;
+  autoHostButton.style.background = hostTheme.panelMuted;
+  autoHostButton.style.color = hostTheme.text;
+  autoHostButton.style.fontFamily = hostTheme.bodyFont;
+  autoHostButton.style.fontSize = "14px";
+  autoHostButton.style.fontWeight = "700";
+  autoHostButton.style.cursor = "pointer";
+  autoHostButton.style.minHeight = "44px";
+  autoHostSection.appendChild(autoHostButton);
+
+  const autoHostLabel = document.createElement("span");
+  const autoHostState = document.createElement("span");
+  autoHostState.style.fontFamily = hostTheme.monoFont;
+  autoHostState.style.fontSize = "12px";
+  autoHostButton.append(autoHostLabel, autoHostState);
+
+  let currentAutoHost = readHostAutoHostPreference();
+  function renderAutoHost(): void {
+    autoHostButton.setAttribute("aria-pressed", currentAutoHost ? "true" : "false");
+    autoHostButton.style.background = currentAutoHost ? hostTheme.accent : hostTheme.panelMuted;
+    autoHostButton.style.borderColor = currentAutoHost ? hostTheme.accentStrong : hostTheme.line;
+    autoHostButton.style.color = currentAutoHost ? hostTheme.onAccent : hostTheme.text;
+    autoHostState.textContent = currentAutoHost ? "ON" : "OFF";
+  }
+
+  autoHostButton.addEventListener("click", () => {
+    currentAutoHost = !currentAutoHost;
+    writeHostAutoHostPreference(currentAutoHost);
+    client.setHostPreferences({ autoHostFirstPlayer: currentAutoHost });
+    renderAutoHost();
+  });
+
+  renderAutoHost();
+
+  const syncPrefsFromRoom = (room: HostAppState["room"]): void => {
+    const prefs = room?.hostPreferences;
+    if (!prefs) return;
+    if (Math.abs(prefs.musicVolume - readHostMusicVolume()) > 0.005) {
+      setHostMusicVolume(prefs.musicVolume);
+      volumeSlider.value = String(Math.round(prefs.musicVolume * 100));
+      renderVolume();
+    }
+    if (Math.abs(prefs.sfxVolume - readHostSoundEffectsVolume()) > 0.005) {
+      setHostSoundEffectsVolume(prefs.sfxVolume);
+      soundEffectsVolumeSlider.value = String(Math.round(prefs.sfxVolume * 100));
+      renderSoundEffectsVolume();
+    }
+    if (prefs.autoHostFirstPlayer !== readHostAutoHostPreference()) {
+      writeHostAutoHostPreference(prefs.autoHostFirstPlayer);
+      currentAutoHost = prefs.autoHostFirstPlayer;
+      renderAutoHost();
+    }
+  };
+  let pushedPrefsRoomCode: string | null = null;
 
   const themeSection = document.createElement("section");
   themeSection.style.display = "grid";
@@ -799,9 +891,24 @@ export function mountHostControlsOverlay(
     }
   }
 
-  function syncView(): void {
-    const text = getHostText(resolveLanguage());
-    syncOpenState(text.hostControlsTitle);
+  function syncView(force = false): void {
+    const currentLanguage = resolveLanguage();
+    const shellAttr = document.documentElement.getAttribute(SHELL_ACTIVE_ATTRIBUTE);
+    const text = getHostText(currentLanguage);
+
+    if (force || shellAttr !== lastShellAttr || currentLanguage !== lastLanguage) {
+      lastShellAttr = shellAttr;
+      syncOpenState(text.hostControlsTitle);
+    }
+
+    lastRoomRef = currentState.room;
+    lastConnected = currentState.connected;
+    lastLanguage = currentLanguage;
+
+    if (!isOpen && !force) {
+      return;
+    }
+
     title.textContent = text.hostControlsTitle;
     subtitle.textContent = text.hostControlsSubtitle;
     closeButton.textContent = text.close;
@@ -815,6 +922,8 @@ export function mountHostControlsOverlay(
     volumeSlider.setAttribute("aria-label", text.musicVolumeLabel);
     soundEffectsVolumeLabel.textContent = text.soundEffectsVolumeLabel;
     soundEffectsVolumeSlider.setAttribute("aria-label", text.soundEffectsVolumeLabel);
+    autoHostLabel.textContent = text.autoHostFirstLabel;
+    renderAutoHost();
 
     for (const [theme, button] of themeButtonMap) {
       const active = (currentState.room?.theme ?? "light") === theme;
@@ -844,7 +953,6 @@ export function mountHostControlsOverlay(
       button.style.color = active ? hostTheme.onAccent : hostTheme.text;
     }
 
-    const currentLanguage = resolveLanguage();
     for (const [language, button] of languageButtonMap) {
       const active = language === currentLanguage;
       button.style.background = active ? hostTheme.accent : hostTheme.panelMuted;
@@ -857,14 +965,14 @@ export function mountHostControlsOverlay(
   toggleButton.addEventListener("click", () => {
     isOpen = !isOpen;
     writeStoredBoolean(openPreferenceKey, isOpen);
-    syncView();
+    syncView(true);
   });
 
   /** The shell's dock opens this panel without importing it. */
   const handleOpenRequest = (): void => {
     isOpen = !isOpen;
     writeStoredBoolean(openPreferenceKey, isOpen);
-    syncView();
+    syncView(true);
   };
 
   window.addEventListener(OPEN_HOST_CONTROLS_EVENT, handleOpenRequest);
@@ -872,7 +980,7 @@ export function mountHostControlsOverlay(
   closeButton.addEventListener("click", () => {
     isOpen = false;
     writeStoredBoolean(openPreferenceKey, isOpen);
-    syncView();
+    syncView(true);
   });
 
   document.body.appendChild(overlay);
@@ -884,10 +992,36 @@ export function mountHostControlsOverlay(
       return;
     }
 
+    if (state.room) {
+      if (pushedPrefsRoomCode !== state.room.code) {
+        pushedPrefsRoomCode = state.room.code;
+        client.setHostPreferences({
+          musicVolume: readHostMusicVolume(),
+          sfxVolume: readHostSoundEffectsVolume(),
+          autoHostFirstPlayer: readHostAutoHostPreference()
+        });
+      } else {
+        syncPrefsFromRoom(state.room);
+      }
+    } else {
+      pushedPrefsRoomCode = null;
+    }
+
+    const nextLanguage = state.room?.language ?? state.preferredLanguage;
+    const shellAttr = document.documentElement.getAttribute(SHELL_ACTIVE_ATTRIBUTE);
+    if (
+      state.room === lastRoomRef &&
+      state.connected === lastConnected &&
+      nextLanguage === lastLanguage &&
+      shellAttr === lastShellAttr
+    ) {
+      return;
+    }
+
     syncView();
   });
 
-  syncView();
+  syncView(true);
 
   return () => {
     destroyed = true;

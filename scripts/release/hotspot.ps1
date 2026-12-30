@@ -24,16 +24,25 @@ function Read-InputLine {
     if ($null -eq $line) { throw 'Missing hotspot settings.' }
     [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
 }
+function Read-OptionalInputLine {
+    $line = [Console]::ReadLine()
+    if ([string]::IsNullOrEmpty($line)) { return $null }
+    try { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) }
+    catch { $null }
+}
 try {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $null = [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime]
     $null = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime]
-    $name = $password = $upstreamId = $null
+    $name = $password = $upstreamId = $restoreConfig = $bandInput = $null
     if ($Action -ne 'check') {
         $name = Read-InputLine
         $password = Read-InputLine
         $upstreamId = Read-InputLine
         $restoreConfig = Read-InputLine
+        if ($Action -eq 'start') {
+            $bandInput = Read-OptionalInputLine
+        }
     }
     $profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
     if ($Action -eq 'stop' -and $upstreamId) {
@@ -71,11 +80,18 @@ try {
     if ($password -notmatch '^[\x20-\x7E]{8,63}$') { throw 'The password must contain 8 to 63 printable ASCII characters.' }
     $previousConfig = $manager.GetCurrentAccessPointConfiguration()
     $beforeAddresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' } | ForEach-Object { "$($_.InterfaceIndex):$($_.IPAddress)" })
+    $bandValue = 1
+    if ($null -ne $bandInput) {
+        $bandTrimmed = $bandInput.Trim()
+        if ($bandTrimmed -eq '0' -or $bandTrimmed -eq '1' -or $bandTrimmed -eq '2') {
+            $bandValue = [int]$bandTrimmed
+        }
+    }
     $config = New-Object Windows.Networking.NetworkOperators.NetworkOperatorTetheringAccessPointConfiguration
     $config.Ssid = $name
     $config.Passphrase = $password
-    # 2.4 GHz reaches more phones; older Windows versions may lack this property.
-    if ($config.PSObject.Properties['Band']) { $config.Band = 1 }
+    # 0 = Auto, 1 = 2.4 GHz (default for backward compatibility), 2 = 5 GHz. Older Windows versions may lack Band.
+    if ($config.PSObject.Properties['Band']) { $config.Band = $bandValue }
     Wait-WinRT ($manager.ConfigureAccessPointAsync($config)) $null
     $configured = $true
     $result = Wait-WinRT ($manager.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime])

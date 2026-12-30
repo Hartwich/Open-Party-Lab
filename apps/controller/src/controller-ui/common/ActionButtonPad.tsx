@@ -43,6 +43,11 @@ export function ActionButtonPad({
 
               event.preventDefault();
               event.currentTarget.setPointerCapture(event.pointerId);
+              try {
+                navigator.vibrate?.(12);
+              } catch {
+                // Haptics are optional.
+              }
               button.onPress();
             }}
             onPointerUp={() => {

@@ -1,5 +1,12 @@
 import { networkInterfaces } from "node:os";
 
+export interface LocalHotspotConfig {
+  ssid: string;
+  password: string;
+  mode: "mobile" | "offline";
+  maxClients: number;
+}
+
 export interface AppEnv {
   port: number;
   host: string;
@@ -15,6 +22,7 @@ export interface AppEnv {
   jsonSnapshotPath: string;
   fixedPrimaryRoomCode: string | null;
   webRoot: string | null;
+  hotspot: LocalHotspotConfig | null;
 }
 
 function readNumber(value: string | undefined, fallbackValue: number): number {
@@ -83,6 +91,32 @@ function readFixedPrimaryRoomCode(source: NodeJS.ProcessEnv): string | null {
   return source.NODE_ENV === "production" ? null : "DEBU";
 }
 
+function readLocalHotspotConfig(
+  source: NodeJS.ProcessEnv,
+  hostedMode: boolean
+): LocalHotspotConfig | null {
+  if (hostedMode) {
+    return null;
+  }
+
+  const ssid = source.OPEN_PARTY_LAB_HOTSPOT_SSID?.trim() ?? "";
+  const password = source.OPEN_PARTY_LAB_HOTSPOT_PASSWORD?.trim() ?? "";
+  if (!ssid || !password) {
+    return null;
+  }
+
+  const mode =
+    source.OPEN_PARTY_LAB_HOTSPOT_MODE?.trim().toLowerCase() === "offline"
+      ? "offline"
+      : "mobile";
+  const maxClients = Math.max(
+    0,
+    Math.floor(readNumber(source.OPEN_PARTY_LAB_HOTSPOT_MAX_CLIENTS, 0))
+  );
+
+  return { ssid, password, mode, maxClients };
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const renderExternalUrl = source.RENDER_EXTERNAL_URL?.trim();
   const hostedMode = source.RENDER === "true" || Boolean(renderExternalUrl);
@@ -100,6 +134,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     hostedMode,
     jsonSnapshotPath: source.JSON_SNAPSHOT_PATH ?? "./data/room-snapshots.json",
     fixedPrimaryRoomCode: readFixedPrimaryRoomCode(source),
-    webRoot: source.OPEN_PARTY_LAB_WEB_ROOT?.trim() || null
+    webRoot: source.OPEN_PARTY_LAB_WEB_ROOT?.trim() || null,
+    hotspot: readLocalHotspotConfig(source, hostedMode)
   };
 }

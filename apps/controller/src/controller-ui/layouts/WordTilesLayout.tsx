@@ -366,7 +366,7 @@ export function WordTilesLayout({ model }: WordTilesLayoutProps) {
                     : eligible
                       ? "color-mix(in srgb, var(--sage) 22%, transparent)"
                       : colors.background,
-                  color: renderedTile ? "var(--amber)" : colors.color,
+                  color: renderedTile ? "var(--ink)" : colors.color,
                   padding: 0,
                   display: "grid",
                   placeItems: "center",
@@ -433,7 +433,7 @@ export function WordTilesLayout({ model }: WordTilesLayoutProps) {
                     : selected
                       ? "linear-gradient(180deg, var(--sage-soft), var(--sage))"
                       : "linear-gradient(180deg, var(--amber-soft), var(--amber))",
-                  color: "var(--amber)",
+                  color: "var(--ink)",
                   fontWeight: 950,
                   fontSize: "1.25rem",
                   opacity: model.disabled ? 0.58 : 1

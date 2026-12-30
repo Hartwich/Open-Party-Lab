@@ -272,6 +272,7 @@ export function toRoomSnapshot(
     theme: room.theme,
     hostConnected: room.hostSocketIds.size > 0,
     hostControl: toHostControlSnapshot(room),
+    hostPreferences: { ...room.hostPreferences },
     lifecycle: deriveRoomLifecycle(room),
     pausedBy:
       room.clock.pausedAt === null
@@ -293,7 +294,9 @@ export function toRoomSnapshot(
         return {
           id: player.id,
           name: player.name,
-          avatar: player.avatar ?? null,
+          avatar: player.avatarVersion
+            ? `/rooms/${room.code}/avatars/${player.id}?v=${player.avatarVersion}`
+            : player.avatar ?? null,
           color: player.color,
           selectedCharacterId: selectedChoiceId,
           selectedCharacterName: selectedChoiceId

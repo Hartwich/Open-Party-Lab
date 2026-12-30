@@ -1,6 +1,77 @@
 # Project Status
 
-Snapshot date: 2026-12-29
+Snapshot date: 2026-12-30
+
+Per-game performance, 3D Performance Mode, broadcast & reliability pass (all 23 games, 2026-12-30):
+- **3D / Three.js games (`cube-protocol`, `drift-racer`, `air-hockey`, `tap-race`, `magic-arena`, `magic-duell`, `dungeon-guild`)**:
+  - Extended the host Performance Mode contract (`data-opl-performance-mode` + `opl:performance-mode-change`, cleaned up on unmount) to all remaining 3D games (`drift-racer`, `air-hockey`, `tap-race`, `magic-arena`, `magic-duell`, `dungeon-guild`): caps DPR (`0.75` vs `1.5`), disables AA/shadows/heavy shaders/blur/torches/dust, and switches `dungeon-guild` decorative loops to on-demand rendering.
+  - Fixed WebGL/GPU/DOM/audio leaks and hot-loop overhead: `cube-protocol` initial marshmallow lighting, Lambert material & fallback template disposal, idle `tick()` cloning, and `50`-level controller fallback; `drift-racer` `CanvasTexture` + `padTex` disposal, scratch `Vector3`, cached minimap dots, memoized HUD/overlays; `air-hockey` cached `getBoundingClientRect()` via `ResizeObserver`, `broadcast` (`25ms`/`110ms`, `deferInputBroadcastToTick`), slim `toControllerState`, localized `"Score"`; `tap-race` BOM cleanup, `broadcast` (`33ms`/`110ms`), `sun.shadow.dispose()`, lazy ladder materials, memoized scoreboard; `magic-arena` 8×8 static perf ocean, `ResizeObserver`, tracked effect objects, XSS fix on `player.name`, O(1) `rollUnit()`, `reliableState: true`; `magic-duell` memoized spell badges (no 120×/s DOM rebuild), `scene3d` disposal + `AudioSystem.destroy()`, `broadcast` (`33ms`/`110ms`), active `es`/`fr`/`pt-BR` server text, stripped `projectiles`/`effects` on controllers; `dungeon-guild` on-demand escape-roll timer, `reliableState: true`, stripped host-only/duplicate controller fields.
+- **Real-time 2D / action games (`arena-survivor`, `chaos-kommando`, `flatterfluff`, `light-trails`, `minions-td`)**:
+  - Wired Performance Mode across all 5 games, memoized hot HUD/text updates, cached static terrain minimap (`arena-survivor`) and hex colors (`light-trails`, `minions-td`), removed 60 Hz DOM rebuilds/reflows (`chaos-kommando`), and added `RESIZE` handling (`minions-td`).
+  - Added/tuned `manifest.broadcast` (`flatterfluff` `33ms`/`110ms` + `deferInputBroadcastToTick`, `minions-td` `33ms`/`120ms`, `chaos-kommando` `deferInputBroadcastToTick: true`), stripped heavy controller/host payloads (`chaos-kommando`, `flatterfluff`, `minions-td` `availableMaps: []` during `playing` + cached localized catalogs), avoided idle `tick()` clones (`arena-survivor` pause screens, `chaos-kommando` thinking turns), stopped disconnected player drift (`arena-survivor`, `chaos-kommando`, `flatterfluff`), and used server `context.now` instead of `input.sentAt` (`flatterfluff`, `minions-td`).
+- **Party / card / drawing / board games (`zeichnen-und-erraten`, `blickwinkel`, `imposter`, `pantomime`, `buzzwort`, `card-table`, `schaetzorama`, `word-tiles`, `schattenjagd`, `dungeon-party`, `student-activity`)**:
+  - Added `broadcast: { reliableState: true }` to all turn-based games missing it (`imposter`, `pantomime`, `buzzwort`, `card-table`, `schaetzorama`, `word-tiles`, `schattenjagd`, `dungeon-party`; `blickwinkel` already had it) and `broadcast: { hostStateIntervalMs: 33, controllerStateIntervalMs: 100 }` to `zeichnen-und-erraten` and `student-activity`.
+  - Fixed major bandwidth, rendering, pause, and race issues: incremental strokes + `strokes: []` for guessers + `onPause` + wall-clock `finishAt` + stroke/point caps (`zeichnen-und-erraten`); single-image `showcase` media + pause clock + Performance Mode (`blickwinkel`); stripped controller base64 avatars outside `voting` + lightweight host render key + O(P) `tick()` (`imposter`); host dirty check + pause timer + solo kicker + smoother `resetKey` (`pantomime`); `cardId` + 350 ms transition guard (`buzzwort`); skipped unused controller computations + `symboljagd` idle `tick()` + `flyTrickToSeat` cleanup/perf + improved `resetKey` (`card-table`); skipped controller `solutions`/`standings` + host dirty check (`schaetzorama`); O(P) disconnect sync + host dirty check + `RESIZE` (`word-tiles`); `fxLayer` leak + ping tween tracking + cached countdown text + wall-clock `turnEndsAt` (`schattenjagd`); 15 s disconnect grace to prevent soft-locks + in-place ready counter during cutscenes + paused cutscene timers + Performance Mode (`dungeon-party`); `onPause`, near-duplicate `draw:move` filtering (`1.5e-6`), incremental SVG path updates, paused host timer, and Performance Mode `.is-perf` (`student-activity`).
+- **Shared controller layouts (`apps/controller/src/controller-ui/layouts/*`)**:
+  - `DrawingGuessLayout.tsx`: 16 ms / `0.0025` distance throttle on `onDrawMove` (instant local SVG preview, final point flushed on `finishStroke`, confirmed-stroke cleanup aligned to `sentCount` / 500-point cap).
+  - `SocialPartyLayout.tsx`: live direct Canvas2D segment drawing during `pointermove` (committing to React state on pointer up/cancel).
+  - `SymboljagdLayout.tsx`: instant `onPointerDown` selection with keyboard `onClick` fallback.
+  - `WordTilesLayout.tsx`: fixed amber-on-amber tile ink contrast (`var(--ink)`).
+  - `SecretCardLayout.tsx`: pauses countdown timer while `disabled` (room paused).
+- Verification: per-game `typecheck` & `build` passed for all 23 games (`cube-protocol` 44/44, `drift-racer` 12/12, `air-hockey` 7/7, `magic-arena` rules + 2/2, `magic-duell` 1/1, `dungeon-guild` 1/1, `arena-survivor` 5/5 loc + 43/44 scripts [1 pre-existing DE label assertion in `scripts/survival.test.mjs:25`], `chaos-kommando` 10/10, `light-trails` 8/8, `minions-td` 3/3 loc, `zeichnen-und-erraten` 8/8, `imposter` 17/17, `pantomime` regression PASS, `card-table` 161/161, `schaetzorama` 14/15 [1 pre-existing regex assertion in `tests/localization.test.mjs:34`], `word-tiles` 1/1, `schattenjagd` PASS, `dungeon-party` 1/1, `student-activity` 21/21); platform `check:game-boundaries`, `games:sync-local` (23/23), all 7 workspace typechecks, `test:game-catalog` (29/29), `test:connections` (session recovery + 22/22), `smoke-host-control.mjs` (25/25 against release server), `release:windows` (118.48 MB ZIP, 555 shared assets deduplicated saving 52.38 MB, `smoke-portable.mjs` passed), and `Open-Party-Lab.exe --check` (`ExitCode: 0`). Physical-device QA remains open.
+
+Input latency, sync & reconnect resilience pass (2026-12-30):
+- **Socket.IO & server responsiveness (`apps/server`)**:
+  - Disabled `perMessageDeflate` and lowered pings to `4.5 s / 4.5 s` locally (`8 s / 6 s` hosted) so dead/half-open mobile sockets are caught in seconds instead of ~45 s.
+  - Added `GET /rooms/:roomCode/avatars/:playerId` (`image/jpeg`, `immutable`, 8-char SHA-256 cache-buster) so `room:state` carries compact URLs (~55 B) instead of repeating ~35 KB Base64 selfies per player (raw `data:` URI kept internally on `PlayerRecord` for `imposter`/`blickwinkel`).
+  - Wired true `socket.recovered` handling on server, host, and controller; added 400 ms disconnect-broadcast debounce on transient drops to stop TV roster flicker; bypassed the 33 ms host throttle on discrete non-deferred `game:input` presses.
+- **Host & Controller fluidity (`apps/host`, `apps/controller`)**:
+  - Raised default host FPS from 30 to **60** (30 FPS remains selectable).
+  - Tightened Socket.IO reconnect backoff (`200 ms → 1,500 ms`, `3.5 s` timeout), faster `session:resume` retry (`400 → 800 → 1,500 ms`), and added active `server:time` health probes on `visibilitychange`/`focus`/`pageshow` (forces reconnect on half-open sockets).
+  - Added a **600 ms UI grace period** before showing reconnect banners or disabling controls, plus a manual **Reconnect now** button after 2.5 s (all 5 locales in `profileText.ts`).
+  - Added bounded discrete-input outbox (max 8 entries, 2.5 s TTL, flushed on recovery/resume) and 22 ms (~45 Hz) leading+trailing coalescing for continuous `move`/`aim` vectors (zero releases cancel pending timers and emit reliably immediately).
+  - Added optimistic `setReady` feedback, removed `startTransition` delay from `ControllerApp` (already rAF-coalesced), moved `VirtualJoystickLayout` thumb via DOM ref (`willChange: "transform"`) with zero React re-renders during drag, and added global `touch-action: manipulation`, `:active` press scale, and gentle optional haptic taps on buttons (`ActionButtonPad`, `BigButton`, `ChoiceLayout`).
+- Verification: workspace typechecks (`server`, `host`, `controller`), `test:game-catalog` (29/29), `test:connections` (session recovery incl. HTTP avatar URL + 45 Hz move coalescing + 22/22), `scripts/smoke-host-control.mjs` (25/25), and updated `release:windows` with isolated `smoke-portable.mjs` passed (physical-device Wi-Fi/hotspot QA remains open).
+
+Minimal phone lobby, host takeover & remote controls (Packages A, B & C, 2026-12-30):
+- **Protocol & Server (`packages/protocol`, `apps/server/src/rooms/*`, `apps/server/src/network/socket/*`)**:
+  - Reduced `hostControlHandoverMs` from 30 s to **15 s**.
+  - Added immediate takeover when the current holder is disconnected/offline.
+  - Added `host-control:cancel`, `host-control:transfer` (direct handover to a connected player), and `room:set-host-preferences` (`autoHostFirstPlayer`, `musicVolume`, `sfxVolume`, `wifiModalOpen`, host-only `wifiQrAvailable`).
+  - Auto-host grants control to the first joining player when `autoHostFirstPlayer` is enabled.
+- **TV Host feedback & sync (`apps/host`)**:
+  - Added a subtle 3.5 s toast pill in `hostControlOverlay.ts` when host control changes hands after initial load.
+  - Added `autoHostFirstLabel` toggle and Music/SFX sync inside `hostControlsOverlay.ts` (avoiding audio imports in `hostSocketClient.ts` so `test-session-recovery.mjs` stays decoupled).
+  - Synced local hotspot `wifiQrAvailable` and remote `wifiModalOpen` toggle in `hostShell.ts`.
+  - Localized across all 5 languages (`de`, `en`, `es`, `fr`, `pt-BR`).
+- **Streamlined phone lobby & takeover UX (`apps/controller`)**:
+  - Replaced the cluttered top-heavy lobby with a compact top bar (Room code + `👑`, clickable Avatar/Name pill opening a Profile bottom-sheet, and Settings/`⋯` sheet with 2-tap Leave confirmation).
+  - Removed TV-duplicated player roster wall and long description walls from the main lobby; no Ready button before a game is chosen.
+  - Added 2-column `HostGameCatalog` (with `Fits (N)`/`All` filter and search) that collapses into the compact selected-game setup view (`← Games`, `LobbySetupControls` with collapsible rules, player setup chooser).
+  - Added a sticky thumb-friendly bottom bar (`Ready` / `Start round` with concise blocked reason: missing players, max players, confirm setup, or `X/Y ready`).
+  - Placed `HostTakeoverFooter` quietly **below** the main buttons (with `Cancel` on outgoing requests), added global `HostHandoverBanner` (Lobby + mid-game, countdown bar + gentle vibration), and added `HostRoomSheet` + extended `HostGameMenu` (Theme, Language, TV Music/SFX sliders, TV Wi-Fi QR toggle when available, Auto-Host toggle, compact player list with `👑 Hand over` & kick, Release control, 2-tap Leave).
+- Verification: all 7 workspace typechecks, `test:game-catalog` (29/29), `test:connections` (session recovery + 22/22), `scripts/smoke-host-control.mjs` (25/25), and updated `release:windows` with isolated `smoke-portable.mjs` passed (physical-device QA remains open).
+
+USB-readiness, performance & unified mini-launcher upgrade (2026-12-30):
+- **Server & Core (`packages/game-core/src/catalog/gameCatalog.ts`, `apps/server/src/game-engine/roundTimerService.ts`, `apps/server/src/core/config/env.ts`, `apps/server/src/network/http/createHttpServer.ts`)**:
+  - Memoized `localizeGameManifest` via `WeakMap<GameManifest, Map<SupportedLanguage, GameManifest>>` to eliminate per-tick deep cloning.
+  - Skipped idle `RoundTimerService` perf sampling when no rooms exist and skipped `tickRoom` when no round is active.
+  - Upgraded static asset serving with missing MIME types (`.glb`, `.gltf`, `.bin`, `.webmanifest`, `.mp3`, `.ogg`, `.wav`, `.wasm`), `web/shared` fallback, proper `404` for missing non-HTML asset extensions, `immutable` cache headers scoped to Vite-hashed `/assets/`, weak `ETag`/`304`, and a bounded 64 MB LRU RAM cache with lazy Brotli/Gzip compression (skipping `stat()` in production).
+  - Added local-only `GET /local/hotspot` endpoint (active only outside hosted mode when hotspot env vars are passed, restricted to loopback/local interface addresses, `cache-control: no-store`, no wildcard CORS).
+- **Host & Controller performance + lazy loading + TV Wi-Fi QR (`scripts/local-games.mjs`, `apps/host`, `apps/controller`)**:
+  - Fixed 30 Hz DOM thrashing in `hostControlsOverlay.ts` by skipping re-renders while closed or unchanged.
+  - Switched host and controller game registries to dynamic `import()` loaders with lobby preloading and dynamic Phaser scene registration; split `three` (and added it to `resolve.dedupe`) in host Vite config; lazy-loaded controller layout components and split `react-vendor` / `socket-io` chunks. Initial host JS dropped from ~3,461 KB to ~1,708 KB raw (~410 KB gzip) and initial controller bundle from ~996 KB to ~355 KB raw (~110 KB gzip).
+  - Added switchable **1. Wi-Fi / 2. Game** QR card and side-by-side large QR modal in the Host TV/Beamer shell when `/local/hotspot` is available (all 5 locales: `de`, `en`, `es`, `fr`, `pt-BR`).
+- **Unified USB-ready Windows launcher (`scripts/release/Launcher.cs`, `scripts/release/hotspot.ps1`)**:
+  - Merged standard, Mobile Hotspot (with `Auto`/`2.4 GHz`/`5 GHz` band selector), and Offline Wi-Fi Direct modes into one DPI-aware, DE/EN-localized launcher (strict C# 5).
+  - Logs to `%TEMP%\Open-Party-Lab\open-party-lab.log` (truncated above 2 MB, safe on read-only USB drives, no Wi-Fi passwords logged) with an **Open log** button; increased server `/health` timeout to 30 s with progress feedback; added smart virtual/VPN adapter filtering + Network dropdown; added Windows Firewall check and optional explicit-UAC allow button; passes active hotspot env vars to the server.
+- **USB-optimized release pipeline (`scripts/build-release.mjs`, `scripts/release/smoke-portable.mjs`, `docs/release-build.md`)**:
+  - Bundled `apps/server` + 4 platform packages + all 23 game servers into a single `app/server/main.js` via `esbuild` (removing `app/packages/`; only `socket.io` and `qrcode` remain in `app/node_modules/`).
+  - Deduplicated 555 byte-identical host/controller assets into `app/web/shared/` (52.38 MB saved).
+  - Portable folder shrunk from **6,332 files / 263.54 MB** to **1,759 files / 186.91 MB** (**118.46 MB ZIP**), rebuilt on 2026-12-30 with all 23 games (`cube-protocol` included).
+  - Extended `smoke-portable.mjs` to cover gzip responses, `.glb`/`.webmanifest` MIME types, `web/shared` serving, `404` handling, and `/local/hotspot`.
+- **Excluded by request**: Performance Mode adoption in the remaining Three.js game repos was intentionally skipped.
+- Verification: `check:game-boundaries`, `games:sync-local` (23/23 games), all 7 workspace typechecks, `test:game-catalog` (29/29), `test:connections` (session recovery + 22/22), production builds, `release:windows` with isolated `smoke-portable.mjs`, and `Open-Party-Lab.exe --check` (`ExitCode: 0`, log written to `%TEMP%\Open-Party-Lab\open-party-lab.log`). Physical-device USB, hotspot, firewall, and mobile browser QA remain open.
 
 Catalog order & Cube Protocol README update (2026-12-29):
 - **Game catalog order (`config/known-games.json`)**: ordered games so `cube-protocol` appears first, followed by `zeichnen-und-erraten`, `blickwinkel`, `pantomime`, `buzzwort`, `card-table`, `schaetzorama`, `word-tiles`, `minions-td`, `chaos-kommando`, `drift-racer`, and `arena-survivor`, then the remaining 11 games.
@@ -236,6 +307,17 @@ passed; existing Vite bundle-size warnings remain. No physical-device or rendere
 browser checks were performed for this connection/state change.
 
 Studenten Activity controller and rules update
+
+The drawing sheet uses the available space in portrait, landscape and fullscreen.
+Earlier strokes fit proportionally after a resize. A new stroke can use the
+expanded margins. The server maps the previous ink once on the first new stroke.
+The built-in German and English pools have 338 family and 121 adult prompts each.
+Body paint, party bus and blindfold are available in the adult and combined pools.
+Closely related variants share one card when they lead to the same clues.
+Distinct concepts with similar sketches remain playable. Beer, wine and schnapps
+are the only standalone alcoholic drinks. Automated checks cover German length
+and articles, duplicates, 100-card games in each category and language, and
+drawing geometry across rotation.
 
 The phone shows role-specific actions, team membership, card progress and
 editable private submissions. Drawing supports undo and clear. The host gives

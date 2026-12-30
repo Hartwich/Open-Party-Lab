@@ -4,7 +4,7 @@ const partyLayoutText = {
   "de": {
     word: "Begriff",
     uniqueWords: "Schreibe in jedes Feld einen anderen Begriff.",
-    updateWords: "Begriffe aktualisieren",
+    updateWords: "Bearbeiten",
     submitWords: "Begriffe abgeben",
     wordsSubmitted: "Abgegeben. Bis alle fertig sind, kannst du noch ändern.",
     privateWords: "Nur du siehst diese Begriffe. Beim Verlassen eines Feldes gespeichert.",
@@ -44,7 +44,7 @@ const partyLayoutText = {
     autoReady: "Automatisch bereit für den nächsten Begriff",
     yourWord: "Dein Wort",
     drawingColors: "Zeichenfarben",
-    clearDrawing: "Zeichnung loeschen",
+    clearDrawing: "Zeichnung löschen",
     yourGuess: "Dein Tipp...",
     sendGuess: "Tipp senden",
     winner: "Gewinner",
@@ -53,7 +53,7 @@ const partyLayoutText = {
   "en": {
     word: "Word",
     uniqueWords: "Use a different word in each field.",
-    updateWords: "Update words",
+    updateWords: "Edit",
     submitWords: "Submit words",
     wordsSubmitted: "Submitted. You may edit until everyone is done.",
     privateWords: "Only you can see these words. Saved when you leave a field.",
@@ -102,7 +102,7 @@ const partyLayoutText = {
   "es": {
     word: "Palabra",
     uniqueWords: "Escribe una palabra distinta en cada campo.",
-    updateWords: "Actualizar palabras",
+    updateWords: "Editar",
     submitWords: "Enviar palabras",
     wordsSubmitted: "Enviado. Puedes editar hasta que todos terminen.",
     privateWords: "Solo tú ves estas palabras. Se guardan al salir del campo.",
@@ -151,7 +151,7 @@ const partyLayoutText = {
   "fr": {
     word: "Mot",
     uniqueWords: "Utilisez un mot différent dans chaque champ.",
-    updateWords: "Mettre à jour les mots",
+    updateWords: "Modifier",
     submitWords: "Envoyer les mots",
     wordsSubmitted: "Envoyé. Vous pouvez encore modifier vos mots avant que tout le monde ait fini.",
     privateWords: "Vous seul voyez ces mots. Chaque mot est enregistré en quittant son champ.",
@@ -200,7 +200,7 @@ const partyLayoutText = {
   "pt-BR": {
     word: "Palavra",
     uniqueWords: "Use uma palavra diferente em cada campo.",
-    updateWords: "Atualizar palavras",
+    updateWords: "Editar",
     submitWords: "Enviar palavras",
     wordsSubmitted: "Enviado. Você ainda pode editar até que todos terminem.",
     privateWords: "Só você vê essas palavras. Elas são salvas ao sair do campo.",

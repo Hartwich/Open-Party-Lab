@@ -2,23 +2,24 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
-import { cp, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { build as esbuild } from "esbuild";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDir, "..");
 let outputArgument;
 let launcherArgument;
-let hotspotLauncher = false;
-let offlineHotspotLauncher = false;
+let hotspotLauncher = true;
+let offlineHotspotLauncher = true;
 const argumentsList = process.argv.slice(2);
 for (let index = 0; index < argumentsList.length; index++) {
   const argument = argumentsList[index];
-  if (argument === "--offline-hotspot-launcher" && !hotspotLauncher) {
+  if (argument === "--offline-hotspot-launcher") {
     hotspotLauncher = true;
     offlineHotspotLauncher = true;
-  } else if (argument === "--hotspot-launcher" && !hotspotLauncher) {
+  } else if (argument === "--hotspot-launcher") {
     hotspotLauncher = true;
   } else if (argument === "--launcher-from" && !launcherArgument && argumentsList[index + 1]) {
     launcherArgument = argumentsList[++index];
@@ -30,7 +31,6 @@ for (let index = 0; index < argumentsList.length; index++) {
 }
 const outputRoot = path.resolve(projectRoot, outputArgument ?? "artifacts/Open-Party-Lab-windows-x64");
 const retainedLauncher = launcherArgument ? path.resolve(projectRoot, launcherArgument) : null;
-if (hotspotLauncher && retainedLauncher) throw new Error("Choose either --hotspot-launcher or --launcher-from.");
 const appRoot = path.join(outputRoot, "app");
 const knownGames = JSON.parse(await readFile(path.join(projectRoot, "config", "known-games.json"), "utf8"));
 const platformPackages = ["game-core", "protocol", "ui-kit", "utils"];
@@ -47,7 +47,7 @@ for (let directory = outputRoot; directory !== projectRoot; directory = path.dir
     throw new Error(`Refusing to replace release output through a link: ${directory}`);
   }
 }
-const launcherSource = path.join(projectRoot, "scripts", "release", hotspotLauncher ? "HotspotLauncher.cs" : "Launcher.cs");
+const launcherSource = path.join(projectRoot, "scripts", "release", "Launcher.cs");
 if (retainedLauncher) {
   const relativeLauncher = path.relative(outputRoot, retainedLauncher);
   if (!relativeLauncher.startsWith("..") && !path.isAbsolute(relativeLauncher)) {
@@ -81,24 +81,13 @@ function run(command, args, cwd = projectRoot) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-async function copyRuntimePackage(sourceRoot, targetRoot) {
-  const manifest = JSON.parse(await readFile(path.join(sourceRoot, "package.json"), "utf8"));
-  const runtimeManifest = {
-    name: manifest.name,
-    version: manifest.version,
-    private: true,
-    type: "module",
-    main: manifest.main,
-    exports: manifest.exports,
-    license: manifest.license,
-    dependencies: manifest.dependencies
-  };
-
-  await mkdir(targetRoot, { recursive: true });
-  await cp(path.join(sourceRoot, "dist"), path.join(targetRoot, "dist"), { recursive: true });
-  await writeFile(path.join(targetRoot, "package.json"), JSON.stringify(runtimeManifest, null, 2) + "\n");
+async function copyLicenseFiles(sourceRoot, targetRoot) {
   for (const file of ["LICENSE", "LICENSE.md", "LICENSE.txt", "NOTICE", "NOTICE.md"]) {
-    if (existsSync(path.join(sourceRoot, file))) await cp(path.join(sourceRoot, file), path.join(targetRoot, file));
+    const candidate = path.join(sourceRoot, file);
+    if (existsSync(candidate)) {
+      await mkdir(targetRoot, { recursive: true });
+      await cp(candidate, path.join(targetRoot, file));
+    }
   }
 }
 
@@ -124,6 +113,65 @@ async function copyDependencyLicenses(dependencyRoot, noticeRoot) {
   }
 }
 
+async function hashFile(filePath) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(filePath)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+async function removeEmptyDirs(directory, rootDirectory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    await removeEmptyDirs(path.join(directory, entry.name), rootDirectory);
+  }
+  if (directory !== rootDirectory) {
+    const remaining = await readdir(directory);
+    if (remaining.length === 0) await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function deduplicateSharedWebAssets(webRoot) {
+  const hostRoot = path.join(webRoot, "host");
+  const controllerRoot = path.join(webRoot, "controller");
+  const sharedRoot = path.join(webRoot, "shared");
+  let files = 0;
+  let bytes = 0;
+
+  async function walk(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const controllerFile = path.join(directory, entry.name);
+      const relativePath = path.relative(controllerRoot, controllerFile);
+      const normalizedRel = relativePath.replaceAll("\\", "/");
+      if (normalizedRel === "index.html" || normalizedRel === "manifest.webmanifest" || normalizedRel === "assets" || normalizedRel.startsWith("assets/")) {
+        continue;
+      }
+      if (entry.isDirectory()) {
+        await walk(controllerFile);
+        continue;
+      }
+      const hostFile = path.join(hostRoot, relativePath);
+      if (!existsSync(hostFile)) continue;
+      const [controllerStat, hostStat] = await Promise.all([stat(controllerFile), stat(hostFile)]);
+      if (!hostStat.isFile() || controllerStat.size !== hostStat.size) continue;
+      const [controllerHash, hostHash] = await Promise.all([hashFile(controllerFile), hashFile(hostFile)]);
+      if (controllerHash !== hostHash) continue;
+
+      const sharedFile = path.join(sharedRoot, relativePath);
+      await mkdir(path.dirname(sharedFile), { recursive: true });
+      await cp(controllerFile, sharedFile);
+      await rm(controllerFile, { force: true });
+      await rm(hostFile, { force: true });
+      files += 1;
+      bytes += controllerStat.size;
+    }
+  }
+
+  await walk(controllerRoot);
+  await removeEmptyDirs(hostRoot, hostRoot);
+  await removeEmptyDirs(controllerRoot, controllerRoot);
+  return { files, bytes };
+}
+
 // Always rebuild with /controller/ as the controller base, even after a dev or hosted build.
 run("npm", ["run", "build"]);
 for (const registry of [
@@ -133,41 +181,40 @@ for (const registry of [
 ]) {
   const source = await readFile(path.join(projectRoot, registry), "utf8");
   for (const game of knownGames) {
-    if (!source.includes(`from "${game.package}/`)) {
+    if (!source.includes(`"${game.package}/`)) {
       throw new Error(`${game.id} was skipped during the build (${registry}). Release aborted.`);
     }
   }
 }
 
 await rm(outputRoot, { recursive: true, force: true });
-await mkdir(appRoot, { recursive: true });
+await mkdir(path.join(appRoot, "server"), { recursive: true });
 
-await cp(path.join(projectRoot, "apps", "server", "dist"), path.join(appRoot, "server"), { recursive: true });
+// Bundle server, platform packages, and all 23 game server modules into a single fast-loading file for USB sticks.
+await esbuild({
+  entryPoints: [path.join(projectRoot, "apps", "server", "dist", "main.js")],
+  outfile: path.join(appRoot, "server", "main.js"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  minify: false,
+  sourcemap: false,
+  external: ["socket.io", "qrcode"],
+  banner: {
+    js: 'import { createRequire as __oplCreateRequire } from "node:module"; const require = __oplCreateRequire(import.meta.url);'
+  }
+});
+
 await cp(path.join(projectRoot, "apps", "host", "dist"), path.join(appRoot, "web", "host"), { recursive: true });
 await cp(path.join(projectRoot, "apps", "controller", "dist"), path.join(appRoot, "web", "controller"), { recursive: true });
-
-for (const packageName of platformPackages) {
-  await copyRuntimePackage(
-    path.join(projectRoot, "packages", packageName),
-    path.join(appRoot, "packages", packageName)
-  );
-}
+const deduplicated = await deduplicateSharedWebAssets(path.join(appRoot, "web"));
+console.log(`Deduplicated ${deduplicated.files} shared web assets (${(deduplicated.bytes / (1024 * 1024)).toFixed(2)} MB saved).`);
 
 const dependencies = {
-  "@open-party-lab/game-core": "file:packages/game-core",
-  "@open-party-lab/protocol": "file:packages/protocol",
-  "@open-party-lab/ui-kit": "file:packages/ui-kit",
-  "@open-party-lab/utils": "file:packages/utils",
-  "socket.io": JSON.parse(await readFile(path.join(projectRoot, "node_modules/socket.io/package.json"), "utf8")).version
+  "socket.io": JSON.parse(await readFile(path.join(projectRoot, "node_modules/socket.io/package.json"), "utf8")).version,
+  "qrcode": JSON.parse(await readFile(path.join(projectRoot, "node_modules/qrcode/package.json"), "utf8")).version
 };
-if (hotspotLauncher) dependencies.qrcode = JSON.parse(await readFile(path.join(projectRoot, "node_modules/qrcode/package.json"), "utf8")).version;
-
-for (const game of gameSources) {
-  const sourceRoot = game.sourceRoot;
-  const targetRoot = path.join(appRoot, "packages", "games", game.id);
-  await copyRuntimePackage(sourceRoot, targetRoot);
-  dependencies[game.package] = `file:packages/games/${game.id}`;
-}
 
 await writeFile(path.join(appRoot, "package.json"), JSON.stringify({
   name: "open-party-lab-portable",
@@ -178,51 +225,62 @@ await writeFile(path.join(appRoot, "package.json"), JSON.stringify({
 }, null, 2) + "\n");
 
 run("npm", [
-  "install", "--omit=dev", "--ignore-scripts", "--install-links", "--no-audit", "--no-fund"
+  "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"
 ], appRoot);
-
-for (const dependencyName of Object.keys(dependencies).filter((name) => name.startsWith("@open-party-lab/"))) {
-  const installedPackageRoot = path.join(appRoot, "node_modules", ...dependencyName.split("/"));
-  const installedPackageStat = await lstat(installedPackageRoot);
-  if (installedPackageStat.isSymbolicLink()) {
-    throw new Error(`Portable dependency ${dependencyName} is still linked instead of copied.`);
-  }
-  await readFile(path.join(installedPackageRoot, "package.json"), "utf8");
-}
 
 await mkdir(path.join(outputRoot, "runtime"), { recursive: true });
 await cp(process.execPath, path.join(outputRoot, "runtime", process.platform === "win32" ? "node.exe" : "node"));
 await cp(path.join(projectRoot, "LICENSE"), path.join(outputRoot, "LICENSE.txt"));
 await cp(path.join(projectRoot, "NOTICE.md"), path.join(outputRoot, "NOTICE.md"));
 await copyDependencyLicenses(path.join(projectRoot, "node_modules"), path.join(outputRoot, "licenses", "npm"));
+for (const packageName of platformPackages) {
+  await copyLicenseFiles(
+    path.join(projectRoot, "packages", packageName),
+    path.join(outputRoot, "licenses", "open-party-lab", packageName)
+  );
+}
+for (const game of gameSources) {
+  await copyLicenseFiles(
+    game.sourceRoot,
+    path.join(outputRoot, "licenses", "open-party-lab", "games", game.id)
+  );
+}
 await cp(path.join(projectRoot, "docs", "release-build.md"), path.join(outputRoot, "README.md"));
-const nodeLicense = await fetch(`https://raw.githubusercontent.com/nodejs/node/${process.version}/LICENSE`);
-if (!nodeLicense.ok) throw new Error(`Could not include Node.js license: HTTP ${nodeLicense.status}`);
-await writeFile(path.join(outputRoot, "runtime", "LICENSE.txt"), await nodeLicense.text());
+
+const localNodeLicense = path.join(path.dirname(process.execPath), "LICENSE");
+let nodeLicenseText = null;
+if (existsSync(localNodeLicense)) {
+  nodeLicenseText = await readFile(localNodeLicense, "utf8");
+} else {
+  try {
+    const nodeLicense = await fetch(`https://raw.githubusercontent.com/nodejs/node/${process.version}/LICENSE`, {
+      signal: AbortSignal.timeout(8000)
+    });
+    if (nodeLicense.ok) nodeLicenseText = await nodeLicense.text();
+  } catch {
+    // Handled below.
+  }
+}
+if (!nodeLicenseText) {
+  throw new Error(`Could not locate Node.js LICENSE locally (${localNodeLicense}) or fetch it from GitHub.`);
+}
+await writeFile(path.join(outputRoot, "runtime", "LICENSE.txt"), nodeLicenseText);
+
 if (process.platform === "win32") {
   const launcherTarget = path.join(outputRoot, "Open-Party-Lab.exe");
   if (retainedLauncher) {
     await cp(retainedLauncher, launcherTarget);
   } else {
-    const sourceOption = offlineHotspotLauncher
-      ? `-TypeDefinition (\"#define OFFLINE_HOTSPOT\n\" + [IO.File]::ReadAllText('${launcherSource.replaceAll("'", "''")}'))`
-      : `-Path '${launcherSource.replaceAll("'", "''")}'`;
-    const command = `$ErrorActionPreference = 'Stop'; Add-Type ${sourceOption} -ReferencedAssemblies System.Windows.Forms,System.Drawing${hotspotLauncher ? ",System.Web.Extensions" : ""} -OutputAssembly '${launcherTarget.replaceAll("'", "''")}' -OutputType WindowsApplication`;
+    const command = `$ErrorActionPreference = 'Stop'; Add-Type -Path '${launcherSource.replaceAll("'", "''")}' -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions -OutputAssembly '${launcherTarget.replaceAll("'", "''")}' -OutputType WindowsApplication`;
     run("powershell.exe", ["-NoProfile", "-Command", command]);
   }
 }
 await cp(launcherSource, path.join(outputRoot, "Launcher.cs"));
-if (offlineHotspotLauncher) {
-  await writeFile(path.join(outputRoot, "Launcher.cs"), "#define OFFLINE_HOTSPOT\n" + await readFile(launcherSource, "utf8"));
-  await cp(path.join(scriptDir, "release", "offline-hotspot.ps1"), path.join(outputRoot, "offline-hotspot.ps1"));
-}
-if (hotspotLauncher) {
-  await cp(path.join(scriptDir, "release", "hotspot.ps1"), path.join(outputRoot, "hotspot.ps1"));
-  await cp(path.join(scriptDir, "release", "wifi-qr.mjs"), path.join(outputRoot, "wifi-qr.mjs"));
-}
+await cp(path.join(scriptDir, "release", "hotspot.ps1"), path.join(outputRoot, "hotspot.ps1"));
+await cp(path.join(scriptDir, "release", "offline-hotspot.ps1"), path.join(outputRoot, "offline-hotspot.ps1"));
+await cp(path.join(scriptDir, "release", "wifi-qr.mjs"), path.join(outputRoot, "wifi-qr.mjs"));
 
-const launcherHash = createHash("sha256");
-for await (const chunk of createReadStream(path.join(outputRoot, "Open-Party-Lab.exe"))) launcherHash.update(chunk);
+const launcherSha256 = await hashFile(path.join(outputRoot, "Open-Party-Lab.exe"));
 const revision = (directory) => {
   const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: directory, encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : null;
@@ -234,7 +292,15 @@ await writeFile(path.join(outputRoot, "release.json"), JSON.stringify({
   games: knownGames.map((game) => game.id),
   platformRevision: revision(projectRoot),
   gameRevisions: Object.fromEntries(gameSources.map((game) => [game.id, revision(game.sourceRoot)])),
-  launcher: { reusedBinary: Boolean(retainedLauncher), hotspot: hotspotLauncher, offlineHotspot: offlineHotspotLauncher, sha256: launcherHash.digest("hex") },
+  bundledServer: true,
+  sharedWebAssetsDeduplicated: deduplicated,
+  launcher: {
+    unified: true,
+    reusedBinary: Boolean(retainedLauncher),
+    hotspot: hotspotLauncher,
+    offlineHotspot: offlineHotspotLauncher,
+    sha256: launcherSha256
+  },
   localRoomLifetime: "unlimited"
 }, null, 2) + "\n");
 
@@ -245,7 +311,6 @@ const quotePs = (value) => `'${value.replaceAll("'", "''")}'`;
 run("powershell.exe", ["-NoProfile", "-Command",
   `$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory(${quotePs(outputRoot)}, ${quotePs(zipPath)})`
 ]);
-const hash = createHash("sha256");
-for await (const chunk of createReadStream(zipPath)) hash.update(chunk);
-await writeFile(`${zipPath}.sha256`, `${hash.digest("hex")}  ${path.basename(zipPath)}\n`);
+const zipHash = await hashFile(zipPath);
+await writeFile(`${zipPath}.sha256`, `${zipHash}  ${path.basename(zipPath)}\n`);
 console.log(`Portable release ready: ${zipPath}`);

@@ -20,7 +20,6 @@ import {
 } from "./hostControlsOverlay.js";
 import { BootScene } from "../scenes/BootScene.js";
 import { mountHostShell } from "../shell/hostShell.js";
-import { externalHostScenes } from "../games/.generated/externalGames.js";
 
 interface HostAutomationBridge {
   getState: () => HostAppState;
@@ -91,7 +90,7 @@ export function bootstrapHostApp(requestedRoomCode: string | null = null): Phase
       // setting can undo.
       autoRound: true
     },
-    scene: [BootScene, ...externalHostScenes]
+    scene: [BootScene]
   });
 
   applyHostFps(game, preferredFps);

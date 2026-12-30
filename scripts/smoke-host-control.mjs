@@ -121,8 +121,8 @@ async function scenarioDecline() {
 
   const deadline = asked.ok ? asked.data.room.hostControl.pendingRequest?.expiresAt : undefined;
   check(
-    "Die Anfrage traegt eine Frist von 30 s",
-    typeof deadline === "number" && Math.abs(deadline - Date.now() - 30_000) < 5_000,
+    "Die Anfrage traegt eine Frist von 15 s",
+    typeof deadline === "number" && Math.abs(deadline - Date.now() - 15_000) < 4_000,
     deadline ? `${Math.round((deadline - Date.now()) / 1000)} s` : "keine"
   );
 
@@ -295,9 +295,134 @@ async function scenarioScreenReconnects() {
   holder.close();
 }
 
+async function scenarioCancelAndTransfer() {
+  const { host, room, phones } = await makeRoom(2);
+  const [holder, other] = phones;
+
+  await grantControl(host, room, holder);
+  await emitAck(other, "host-control:request", { roomCode: room.code, playerId: other.playerId });
+
+  const cancelled = await emitAck(other, "host-control:cancel", { roomCode: room.code });
+  check(
+    "Anfragender darf offene Uebernahme abbrechen",
+    cancelled.ok && cancelled.data.room.hostControl.pendingRequest === null
+  );
+
+  const transferred = await emitAck(holder, "host-control:transfer", {
+    roomCode: room.code,
+    targetPlayerId: other.playerId
+  });
+  check(
+    "Halter darf Steuerung direkt an anderen Spieler uebergeben",
+    transferred.ok && transferred.data.room.hostControl.holderPlayerId === other.playerId
+  );
+
+  const forbiddenTransfer = await emitAck(holder, "host-control:transfer", {
+    roomCode: room.code,
+    targetPlayerId: holder.playerId
+  });
+  check("Ehemaliger Halter darf nicht mehr uebergeben", forbiddenTransfer.ok === false);
+
+  host.close();
+  holder.close();
+  other.close();
+}
+
+async function scenarioOfflineHolderTakeover() {
+  const { host, room, phones } = await makeRoom(2);
+  const [holder, other] = phones;
+
+  await grantControl(host, room, holder);
+  holder.close();
+  await sleep(350);
+
+  const taken = await emitAck(other, "host-control:request", {
+    roomCode: room.code,
+    playerId: other.playerId
+  });
+  check(
+    "Offline-Halter wird ohne Wartezeit sofort abgeloest",
+    taken.ok &&
+      taken.data.room.hostControl.holderPlayerId === other.playerId &&
+      taken.data.room.hostControl.pendingRequest === null
+  );
+
+  host.close();
+  other.close();
+}
+
+async function scenarioHostPreferencesAndAutoHost() {
+  const host = connect();
+  await once(host, "server:hello");
+  const created = await emitAck(host, "room:create", { hostName: "Prefs", language: "de" });
+  const room = created.data.room;
+
+  const prefRes = await emitAck(host, "room:set-host-preferences", {
+    roomCode: room.code,
+    autoHostFirstPlayer: true,
+    musicVolume: 0.35,
+    sfxVolume: 0.8,
+    wifiQrAvailable: true
+  });
+  check(
+    "Host kann Auto-Host, Audio und WLAN-QR-Verfuegbarkeit setzen",
+    prefRes.ok &&
+      prefRes.data.room.hostPreferences?.autoHostFirstPlayer === true &&
+      prefRes.data.room.hostPreferences?.musicVolume === 0.35 &&
+      prefRes.data.room.hostPreferences?.sfxVolume === 0.8 &&
+      prefRes.data.room.hostPreferences?.wifiQrAvailable === true
+  );
+
+  const first = connect();
+  await once(first, "server:hello");
+  const joinedFirst = await emitAck(first, "room:join", {
+    roomCode: room.code,
+    playerName: "First",
+    deviceId: `auto-${Date.now()}-1`
+  });
+  check(
+    "Erster Spieler bekommt bei Auto-Host automatisch die Steuerung",
+    joinedFirst.ok && joinedFirst.data.room.hostControl.holderPlayerId === joinedFirst.data.player.id
+  );
+
+  const remotePref = await emitAck(first, "room:set-host-preferences", {
+    roomCode: room.code,
+    musicVolume: 0.5,
+    wifiModalOpen: true,
+    wifiQrAvailable: false
+  });
+  check(
+    "Steuerndes Handy darf Audio/WLAN-Modal aendern, aber nicht wifiQrAvailable",
+    remotePref.ok &&
+      remotePref.data.room.hostPreferences?.musicVolume === 0.5 &&
+      remotePref.data.room.hostPreferences?.wifiModalOpen === true &&
+      remotePref.data.room.hostPreferences?.wifiQrAvailable === true
+  );
+
+  const second = connect();
+  await once(second, "server:hello");
+  await emitAck(second, "room:join", {
+    roomCode: room.code,
+    playerName: "Second",
+    deviceId: `auto-${Date.now()}-2`
+  });
+  const deniedPref = await emitAck(second, "room:set-host-preferences", {
+    roomCode: room.code,
+    musicVolume: 0.1
+  });
+  check("Nicht-steuerndes Handy darf Host-Einstellungen nicht aendern", deniedPref.ok === false);
+
+  host.close();
+  first.close();
+  second.close();
+}
+
 async function main() {
   await scenarioImmediateTakeover();
   await scenarioDecline();
+  await scenarioCancelAndTransfer();
+  await scenarioOfflineHolderTakeover();
+  await scenarioHostPreferencesAndAutoHost();
   await scenarioHolderLeaves();
   await scenarioHolderKicked();
   await scenarioSecondRequest();

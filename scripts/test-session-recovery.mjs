@@ -94,7 +94,13 @@ try {
   const token = phone.getState().storedSession.reconnectToken;
   const avatar = "data:image/jpeg;base64,/9j/AA==";
   assert.equal(await phone.setProfile("After", avatar), null);
-  await waitFor(() => host.getState().room.players[0].avatar === avatar, "host selfie");
+  await waitFor(() => typeof host.getState().room.players[0].avatar === "string" && host.getState().room.players[0].avatar.includes(`/rooms/${roomCode}/avatars/${playerId}?v=`), "host selfie URL");
+  const avatarUrl = host.getState().room.players[0].avatar;
+  assert.ok(!avatarUrl.startsWith("data:"), "room:state must send HTTP avatar URL instead of base64");
+  const avatarResponse = await fetch(avatarUrl);
+  assert.equal(avatarResponse.status, 200, "avatar HTTP endpoint returns 200");
+  assert.equal(avatarResponse.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual(Buffer.from(await avatarResponse.arrayBuffer()), Buffer.from("/9j/AA==", "base64"));
   assert.equal(host.getState().room.players[0].name, "After");
   assert.equal(phone.getState().storedSession.playerName, "After");
   assert.ok(await phone.setProfile(" ", avatar), "blank names are rejected");
@@ -133,10 +139,11 @@ try {
   assert.notEqual(phone.socket.id, oldPhoneSocket);
   assert.equal(phone.getState().player.id, playerId);
   assert.equal(phone.getState().storedSession.reconnectToken, token);
-  assert.equal(phone.getState().player.avatar, avatar);
+  assert.equal(phone.getState().player.avatar, avatarUrl);
   assert.equal(host.getState().room.players.length, 2);
 
   // Aim release (0, 0) must be reliable while active aim updates remain volatile.
+  // Rapid continuous move updates must coalesce instead of flooding the socket.
   const origEmit = phone.socket.emit.bind(phone.socket);
   const inputFlags = [];
   phone.socket.emit = (event, ...args) => {
@@ -147,10 +154,18 @@ try {
   };
   phone.sendInput({ type: "aim", aimX: 0.75, aimY: -0.25 });
   phone.sendInput({ type: "aim", aimX: 0, aimY: 0 });
+  phone.sendInput({ type: "move", moveX: 0.2, moveY: 0 });
+  phone.sendInput({ type: "move", moveX: 0.4, moveY: 0 });
+  phone.sendInput({ type: "move", moveX: 0.6, moveY: 0 });
+  phone.sendInput({ type: "move", moveX: 0.8, moveY: 0 });
+  phone.sendInput({ type: "move", moveX: 1, moveY: 0 });
+  phone.sendInput({ type: "move", moveX: 0, moveY: 0 });
   phone.socket.emit = origEmit;
-  assert.equal(inputFlags.length, 2);
+  assert.equal(inputFlags.length, 4, `expected aim+release+coalesced move+release, got ${inputFlags.length}`);
   assert.equal(inputFlags[0].volatile, true, "non-zero aim remains volatile");
   assert.equal(inputFlags[1].volatile, false, "zero aim release is sent reliably");
+  assert.equal(inputFlags[2].volatile, true, "leading-edge move is sent immediately and volatile");
+  assert.equal(inputFlags[3].volatile, false, "zero move release cancels trailing timer and sends reliably");
 
   // Simulate an ACK lost after a successful transport connection. Identity
   // must remain saved and the retry must restore it without a manual click.
